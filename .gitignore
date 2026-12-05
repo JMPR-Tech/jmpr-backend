@@ -31,3 +31,16 @@ build/
 
 ### VS Code ###
 .vscode/
+
+### Segredos (chaves e senhas nunca vão para o GitHub) ###
+.env
+.env.*
+!.env.example
+application-local.properties
+application-local.yml
+
+### Logs e sistema ###
+*.log
+logs/
+.DS_Store
+Thumbs.db
