@@ -9,10 +9,10 @@
 		<relativePath/> <!-- lookup parent from repository -->
 	</parent>
 	<groupId>com.jumperguard</groupId>
-	<artifactId>jumper-guard-back</artifactId>
+	<artifactId>jumper-guard-backend</artifactId>
 	<version>0.0.1-SNAPSHOT</version>
-	<name/>
-	<description/>
+	<name>Jumper Guard Backend</name>
+	<description>API backend da plataforma fintech Jumper Guard</description>
 	<url/>
 	<licenses>
 		<license/>
