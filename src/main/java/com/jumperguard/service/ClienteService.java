@@ -1,0 +1,96 @@
+package com.jumperguard.service;
+
+import com.jumperguard.dto.ClienteRequestDTO;
+import com.jumperguard.dto.ClienteResponseDTO;
+import com.jumperguard.mapper.ClienteMapper;
+import com.jumperguard.model.Cliente;
+import com.jumperguard.repository.ClienteRepository;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.UUID;
+
+@Service
+public class ClienteService {
+
+    private final ClienteRepository clienteRepository;
+    private final PasswordEncoder passwordEncoder;
+    private final ClienteMapper clienteMapper;
+
+
+    public ClienteService(ClienteRepository clienteRepository, PasswordEncoder passwordEncoder, ClienteMapper clienteMapper) {
+        this.clienteRepository = clienteRepository;
+        this.passwordEncoder = passwordEncoder;
+        this.clienteMapper = clienteMapper;
+    }
+
+    public ClienteResponseDTO cadastrar(ClienteRequestDTO dto) {
+
+        if (clienteRepository.existsByCpf(dto.cpf())) {
+            throw new IllegalArgumentException("CPF já cadastrado.");
+        }
+
+        if (clienteRepository.existsByEmail(dto.email())) {
+            throw new IllegalArgumentException("E-mail já cadastrado.");
+        }
+
+        Cliente cliente = new Cliente();
+
+        cliente.setNomeCompleto(dto.nomeCompleto());
+        cliente.setCpf(dto.cpf());
+        cliente.setEmail(dto.email());
+        cliente.setTelefone(dto.telefone());
+        cliente.setDataNascimento(dto.dataNascimento());
+        cliente.setSenha(passwordEncoder.encode(dto.senha()));
+        cliente.setEndereco(dto.endereco());
+        cliente.setDataCriacao(LocalDateTime.now());
+
+        Cliente clienteSalvo = clienteRepository.save(cliente);
+
+        return clienteMapper.toResponseDTO(clienteSalvo);
+    }
+
+    public List<ClienteResponseDTO> listar() {
+        return clienteRepository.findAll()
+                .stream()
+                .map(clienteMapper::toResponseDTO)
+                .toList();
+    }
+
+    public ClienteResponseDTO buscar(UUID id) {
+
+        Cliente cliente = clienteRepository.findById(id)
+                .orElseThrow(() ->
+                        new IllegalArgumentException("Cliente não encontrado.")
+                );
+
+        return clienteMapper.toResponseDTO(cliente);
+    }
+
+
+    public ClienteResponseDTO atualizar(UUID id, ClienteRequestDTO dto) {
+
+        Cliente cliente = clienteRepository.findById(id)
+                .orElseThrow(() ->
+                        new IllegalArgumentException("Cliente não encontrado.")
+                );
+
+        if (!cliente.getEmail().equals(dto.email())
+                && clienteRepository.existsByEmail(dto.email())) {
+            throw new IllegalArgumentException("E-mail já cadastrado.");
+        }
+
+        cliente.setNomeCompleto(dto.nomeCompleto());
+        cliente.setEmail(dto.email());
+        cliente.setTelefone(dto.telefone());
+        cliente.setDataNascimento(dto.dataNascimento());
+        cliente.setEndereco(dto.endereco());
+
+        Cliente clienteAtualizado = clienteRepository.save(cliente);
+
+        return clienteMapper.toResponseDTO(clienteAtualizado);
+    }
+
+}
