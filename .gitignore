@@ -1,8 +1,11 @@
 HELP.md
-target/
 .mvn/wrapper/maven-wrapper.jar
 !**/src/main/**/target/
 !**/src/test/**/target/
+
+# Maven
+target/
+!.mvn/wrapper/maven-wrapper.jar
 
 ### STS ###
 .apt_generated
@@ -13,11 +16,16 @@ target/
 .springBeans
 .sts4-cache
 
+# Java
+*.class
+hs_err_pid*
+
 ### IntelliJ IDEA ###
-.idea
-*.iws
+.idea/
 *.iml
+*.iws
 *.ipr
+out/
 
 ### NetBeans ###
 /nbproject/private/
@@ -44,3 +52,7 @@ application-local.yml
 logs/
 .DS_Store
 Thumbs.db
+
+# Arquivos temporários
+tmp/
+temp/
