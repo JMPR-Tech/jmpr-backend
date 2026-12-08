@@ -133,4 +133,21 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.NOT_FOUND)
                 .body(new ErrorResponse("Rota não encontrada.", LocalDateTime.now()));
     }
+
+        // ===== Assistente de IA =====
+
+    @ExceptionHandler(ConversaNaoEncontradaException.class)
+    public ResponseEntity<ErrorResponse> handleConversaNaoEncontrada(ConversaNaoEncontradaException ex) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(new ErrorResponse(ex.getMessage(), LocalDateTime.now()));
+    }
+
+    // 502: o Groq respondeu com erro ou a chave não está configurada
+    // 504: o Groq demorou demais para responder
+    @ExceptionHandler(AssistenteIndisponivelException.class)
+    public ResponseEntity<ErrorResponse> handleAssistenteIndisponivel(AssistenteIndisponivelException ex) {
+        HttpStatus status = ex.isTempoEsgotado() ? HttpStatus.GATEWAY_TIMEOUT : HttpStatus.BAD_GATEWAY;
+        return ResponseEntity.status(status)
+                .body(new ErrorResponse(ex.getMessage(), LocalDateTime.now()));
+    }
 }
