@@ -35,4 +35,9 @@ public class DepositoController {
     public ResponseEntity<DepositoResponseDTO> buscarPorId(@PathVariable UUID id) {
         return ResponseEntity.ok(service.buscarPorId(id));
     }
+
+    @GetMapping("/conta/{contaId}")
+    public ResponseEntity<List<DepositoResponseDTO>> listarPorConta(@PathVariable UUID contaId) {
+        return ResponseEntity.ok(service.listarPorConta(contaId));
+    }
 }
