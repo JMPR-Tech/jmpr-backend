@@ -80,6 +80,42 @@ public class GlobalExceptionHandler {
                 .body(corpo);
     }
 
+    @ExceptionHandler(SaldoInsuficienteException.class)
+    public ResponseEntity<ErrorResponse> handleSaldoInsuficiente(SaldoInsuficienteException ex) {
+        ErrorResponse corpo = new ErrorResponse(
+                ex.getMessage(),
+                LocalDateTime.now()
+        );
+
+        return ResponseEntity
+                .status(HttpStatus.CONFLICT)
+                .body(corpo);
+    }
+
+    @ExceptionHandler(ContaInativaException.class)
+    public ResponseEntity<ErrorResponse> handleContaInativa(ContaInativaException ex) {
+        ErrorResponse corpo = new ErrorResponse(
+                ex.getMessage(),
+                LocalDateTime.now()
+        );
+
+        return ResponseEntity
+                .status(HttpStatus.CONFLICT)
+                .body(corpo);
+    }
+
+    @ExceptionHandler(ValorMovimentacaoInvalidoException.class)
+    public ResponseEntity<ErrorResponse> handleValorMovimentacaoInvalido(ValorMovimentacaoInvalidoException ex) {
+        ErrorResponse corpo = new ErrorResponse(
+                ex.getMessage(),
+                LocalDateTime.now()
+        );
+
+        return ResponseEntity
+                .status(HttpStatus.BAD_REQUEST)
+                .body(corpo);
+    }
+
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<com.jumperguard.exception.ErrorResponse> handleValidacao(MethodArgumentNotValidException ex) {
         String mensagem = ex.getBindingResult()
