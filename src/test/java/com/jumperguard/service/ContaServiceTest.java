@@ -4,27 +4,32 @@ import com.jumperguard.dto.ContaResponseDTO;
 import com.jumperguard.dto.SaldoResponseDTO;
 import com.jumperguard.exception.ContaJaExistenteException;
 import com.jumperguard.exception.ContaNaoEncontradaException;
+import com.jumperguard.generator.NumeroContaGenerator;
 import com.jumperguard.mapper.ContaMapper;
 import com.jumperguard.model.Cliente;
 import com.jumperguard.model.Conta;
 import com.jumperguard.model.StatusConta;
 import com.jumperguard.model.TipoConta;
 import com.jumperguard.repository.ContaRepository;
+
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+
+import org.springframework.dao.DataIntegrityViolationException;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.Optional;
 import java.util.UUID;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
@@ -36,25 +41,23 @@ class ContaServiceTest {
     @Mock
     private ContaMapper contaMapper;
 
+    @Mock
+    private NumeroContaGenerator numeroContaGenerator;
+
     @InjectMocks
     private ContaService contaService;
 
-    private UUID clienteId;
-    private UUID contaId;
     private Cliente cliente;
     private Conta conta;
 
     @BeforeEach
     void setUp() {
-        clienteId = UUID.randomUUID();
-        contaId = UUID.randomUUID();
-
         cliente = new Cliente();
-        cliente.setId(clienteId);
+        cliente.setId(UUID.randomUUID());
         cliente.setNomeCompleto("Cliente Teste");
 
         conta = new Conta();
-        conta.setId(contaId);
+        conta.setId(UUID.randomUUID());
         conta.setNumeroConta("12345678");
         conta.setTipo(TipoConta.CONTA_DIGITAL);
         conta.setStatus(StatusConta.ATIVA);
@@ -64,218 +67,358 @@ class ContaServiceTest {
     }
 
     @Test
-    @DisplayName("Deve buscar uma conta existente")
     void deveBuscarContaExistente() {
         ContaResponseDTO responseDTO = new ContaResponseDTO(
-                contaId,
+                conta.getId(),
                 conta.getNumeroConta(),
                 conta.getTipo(),
                 conta.getStatus(),
-                clienteId,
+                cliente.getId(),
                 cliente.getNomeCompleto(),
                 conta.getDataCriacao()
         );
 
-        when(contaRepository.findById(contaId)).thenReturn(Optional.of(conta));
+        when(contaRepository.findById(conta.getId())).thenReturn(Optional.of(conta));
         when(contaMapper.toResponseDTO(conta)).thenReturn(responseDTO);
 
-        ContaResponseDTO resultado = contaService.buscar(contaId);
+        ContaResponseDTO resultado = contaService.buscar(conta.getId());
 
-        assertNotNull(resultado);
-        assertEquals(responseDTO, resultado);
-        assertEquals(contaId, resultado.id());
-        assertEquals("12345678", resultado.numeroConta());
-        assertEquals(TipoConta.CONTA_DIGITAL, resultado.tipo());
-        assertEquals(StatusConta.ATIVA, resultado.status());
-        assertEquals(clienteId, resultado.clienteId());
-        assertEquals("Cliente Teste", resultado.nomeCliente());
-        assertEquals(conta.getDataCriacao(), resultado.dataCriacao());
+        assertThat(resultado).isEqualTo(responseDTO);
 
-        verify(contaRepository).findById(contaId);
+        verify(contaRepository).findById(conta.getId());
         verify(contaMapper).toResponseDTO(conta);
-        verify(contaRepository, never()).save(any(Conta.class));
+        verifyNoInteractions(numeroContaGenerator);
     }
 
     @Test
-    @DisplayName("Deve lançar exceção ao buscar conta inexistente")
     void deveLancarExcecaoAoBuscarContaInexistente() {
-        when(contaRepository.findById(contaId)).thenReturn(Optional.empty());
+        UUID id = UUID.randomUUID();
 
-        ContaNaoEncontradaException exception = assertThrows(
-                ContaNaoEncontradaException.class,
-                () -> contaService.buscar(contaId)
-        );
+        when(contaRepository.findById(id)).thenReturn(Optional.empty());
 
-        assertEquals("Conta não encontrada.", exception.getMessage());
+        assertThatThrownBy(() -> contaService.buscar(id))
+                .isInstanceOf(ContaNaoEncontradaException.class)
+                .hasMessage("Conta não encontrada.");
 
-        verify(contaRepository).findById(contaId);
-        verifyNoInteractions(contaMapper);
+        verify(contaRepository).findById(id);
+        verifyNoInteractions(contaMapper, numeroContaGenerator);
     }
 
     @Test
-    @DisplayName("Deve consultar o saldo de uma conta existente")
     void deveConsultarSaldoContaExistente() {
-        BigDecimal saldo = new BigDecimal("150.75");
-        conta.setSaldo(saldo);
+        conta.setSaldo(new BigDecimal("150.75"));
 
-        SaldoResponseDTO responseDTO = new SaldoResponseDTO(contaId, saldo);
+        SaldoResponseDTO responseDTO = new SaldoResponseDTO(conta.getId(), conta.getSaldo());
 
-        when(contaRepository.findById(contaId)).thenReturn(Optional.of(conta));
+        when(contaRepository.findById(conta.getId())).thenReturn(Optional.of(conta));
         when(contaMapper.toSaldoResponseDTO(conta)).thenReturn(responseDTO);
 
-        SaldoResponseDTO resultado = contaService.buscarSaldo(contaId);
+        SaldoResponseDTO resultado = contaService.buscarSaldo(conta.getId());
 
-        assertNotNull(resultado);
-        assertEquals(contaId, resultado.contaId());
-        assertEquals(saldo, resultado.saldoDisponivel());
+        assertThat(resultado.contaId()).isEqualTo(conta.getId());
+        assertThat(resultado.saldoDisponivel()).isEqualByComparingTo("150.75");
 
-        verify(contaRepository).findById(contaId);
+        verify(contaRepository).findById(conta.getId());
         verify(contaMapper).toSaldoResponseDTO(conta);
-        verify(contaRepository, never()).save(any(Conta.class));
+        verifyNoInteractions(numeroContaGenerator);
     }
 
     @Test
-    @DisplayName("Deve lançar exceção ao consultar saldo de conta inexistente")
     void deveLancarExcecaoAoConsultarSaldoContaInexistente() {
-        when(contaRepository.findById(contaId)).thenReturn(Optional.empty());
+        UUID id = UUID.randomUUID();
 
-        ContaNaoEncontradaException exception = assertThrows(
-                ContaNaoEncontradaException.class,
-                () -> contaService.buscarSaldo(contaId)
-        );
+        when(contaRepository.findById(id)).thenReturn(Optional.empty());
 
-        assertEquals("Conta não encontrada.", exception.getMessage());
+        assertThatThrownBy(() -> contaService.buscarSaldo(id))
+                .isInstanceOf(ContaNaoEncontradaException.class)
+                .hasMessage("Conta não encontrada.");
 
-        verify(contaRepository).findById(contaId);
-        verifyNoInteractions(contaMapper);
+        verify(contaRepository).findById(id);
+        verifyNoInteractions(contaMapper, numeroContaGenerator);
     }
 
     @Test
-    @DisplayName("Deve criar uma conta digital com saldo inicial zero")
     void deveCriarContaDigital() {
-        when(contaRepository.existsByClienteId(clienteId)).thenReturn(false);
-        when(contaRepository.existsByNumeroConta(anyString())).thenReturn(false);
-        when(contaRepository.save(any(Conta.class)))
+        when(contaRepository.existsByClienteId(cliente.getId())).thenReturn(false);
+        when(numeroContaGenerator.gerar()).thenReturn("12345678");
+
+        simularInsercaoComSucesso("12345678");
+
+        when(contaRepository.findById(any(UUID.class)))
                 .thenAnswer(invocation -> {
-                    Conta contaSalva = invocation.getArgument(0);
-                    contaSalva.setId(contaId);
-                    return contaSalva;
+                    UUID id = invocation.getArgument(0);
+                    conta.setId(id);
+                    return Optional.of(conta);
                 });
 
         Conta resultado = contaService.criarConta(cliente);
-        ArgumentCaptor<Conta> captor = ArgumentCaptor.forClass(Conta.class);
 
-        verify(contaRepository).save(captor.capture());
+        assertThat(resultado).isNotNull();
+        assertThat(resultado.getId()).isNotNull();
+        assertThat(resultado.getNumeroConta()).matches("[0-9]{8}");
+        assertThat(resultado.getTipo()).isEqualTo(TipoConta.CONTA_DIGITAL);
+        assertThat(resultado.getStatus()).isEqualTo(StatusConta.ATIVA);
+        assertThat(resultado.getSaldo()).isEqualTo(new BigDecimal("0.00"));
+        assertThat(resultado.getCliente()).isEqualTo(cliente);
+        assertThat(resultado.getDataCriacao()).isNotNull();
 
-        Conta contaPersistida = captor.getValue();
+        ArgumentCaptor<UUID> idCaptor =
+                ArgumentCaptor.forClass(UUID.class);
 
-        assertNotNull(resultado);
-        assertEquals(contaId, resultado.getId());
-        assertSame(contaPersistida, resultado);
+        ArgumentCaptor<LocalDateTime> dataCaptor =
+                ArgumentCaptor.forClass(LocalDateTime.class);
 
-        assertNotNull(contaPersistida.getNumeroConta());
-        assertTrue(contaPersistida.getNumeroConta().matches("\\d{8}"));
-
-        assertEquals(TipoConta.CONTA_DIGITAL, contaPersistida.getTipo());
-        assertEquals(StatusConta.ATIVA, contaPersistida.getStatus());
-        assertEquals(new BigDecimal("0.00"), contaPersistida.getSaldo());
-
-        assertSame(cliente, contaPersistida.getCliente());
-        assertEquals(clienteId, contaPersistida.getCliente().getId());
-        assertNotNull(contaPersistida.getDataCriacao());
-
-        verify(contaRepository).existsByClienteId(clienteId);
-        verify(contaRepository).existsByNumeroConta(contaPersistida.getNumeroConta());
-        verifyNoInteractions(contaMapper);
-    }
-
-    @Test
-    @DisplayName("Deve impedir a criação de uma segunda conta para o cliente")
-    void deveImpedirCriacaoDeContaDuplicada() {
-        when(contaRepository.existsByClienteId(clienteId)).thenReturn(true);
-
-        ContaJaExistenteException exception = assertThrows(
-                ContaJaExistenteException.class,
-                () -> contaService.criarConta(cliente)
+        verify(contaRepository).inserirContaSeNumeroDisponivel(
+                idCaptor.capture(),
+                eq("12345678"),
+                eq("CONTA_DIGITAL"),
+                eq("ATIVA"),
+                eq(new BigDecimal("0.00")),
+                eq(cliente.getId()),
+                dataCaptor.capture()
         );
 
-        assertEquals("O cliente já possui uma conta digital.", exception.getMessage());
+        assertThat(idCaptor.getValue()).isEqualTo(resultado.getId());
+        assertThat(dataCaptor.getValue()).isNotNull();
 
-        verify(contaRepository).existsByClienteId(clienteId);
-        verify(contaRepository, never()).existsByNumeroConta(anyString());
+        verify(contaRepository).findById(idCaptor.getValue());
+        verify(numeroContaGenerator).gerar();
         verify(contaRepository, never()).save(any(Conta.class));
         verifyNoInteractions(contaMapper);
     }
 
     @Test
-    @DisplayName("Deve impedir a criação de conta para cliente nulo")
-    void deveImpedirCriacaoDeContaParaClienteNulo() {
-        IllegalArgumentException exception = assertThrows(
-                IllegalArgumentException.class,
-                () -> contaService.criarConta(null)
-        );
+    void deveImpedirCriacaoDeContaDuplicada() {
+        when(contaRepository.existsByClienteId(cliente.getId())).thenReturn(true);
 
-        assertEquals("É necessário um cliente cadastrado para criar uma conta.", exception.getMessage());
+        assertThatThrownBy(() -> contaService.criarConta(cliente))
+                .isInstanceOf(ContaJaExistenteException.class)
+                .hasMessage("O cliente já possui uma conta digital.");
 
-        verifyNoInteractions(contaRepository, contaMapper);
+        verify(contaRepository).existsByClienteId(cliente.getId());
+        verifyNoMoreInteractions(contaRepository);
+        verifyNoInteractions(numeroContaGenerator, contaMapper);
     }
 
     @Test
-    @DisplayName("Deve impedir a criação de conta para cliente sem UUID")
+    void deveImpedirCriacaoDeContaParaClienteNulo() {
+        assertThatThrownBy(() -> contaService.criarConta(null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("É necessário um cliente cadastrado para criar uma conta.");
+
+        verifyNoInteractions(contaRepository, numeroContaGenerator, contaMapper);
+    }
+
+    @Test
     void deveImpedirCriacaoDeContaParaClienteSemId() {
         Cliente clienteSemId = new Cliente();
 
-        IllegalArgumentException exception = assertThrows(
-                IllegalArgumentException.class,
-                () -> contaService.criarConta(clienteSemId)
-        );
+        assertThatThrownBy(() -> contaService.criarConta(clienteSemId))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("É necessário um cliente cadastrado para criar uma conta.");
 
-        assertEquals("É necessário um cliente cadastrado para criar uma conta.", exception.getMessage());
-
-        verifyNoInteractions(contaRepository, contaMapper);
+        verifyNoInteractions(contaRepository, numeroContaGenerator, contaMapper);
     }
 
     @Test
-    @DisplayName("Deve realizar nova tentativa quando o número da conta já existir")
     void deveGerarOutroNumeroQuandoNumeroContaJaExistir() {
-        when(contaRepository.existsByClienteId(clienteId)).thenReturn(false);
-        when(contaRepository.existsByNumeroConta(anyString())).thenReturn(true, false);
-        when(contaRepository.save(any(Conta.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(contaRepository.existsByClienteId(cliente.getId())).thenReturn(false);
+        when(numeroContaGenerator.gerar()).thenReturn("12345678", "87654321");
+        when(contaRepository.inserirContaSeNumeroDisponivel(
+                any(UUID.class),
+                eq("12345678"),
+                eq("CONTA_DIGITAL"),
+                eq("ATIVA"),
+                eq(new BigDecimal("0.00")),
+                eq(cliente.getId()),
+                any(LocalDateTime.class)
+        )).thenReturn(0);
+
+        simularInsercaoComSucesso("87654321");
+
+        conta.setNumeroConta("87654321");
+
+        when(contaRepository.findById(any(UUID.class)))
+                .thenAnswer(invocation -> {
+                    conta.setId(invocation.getArgument(0));
+                    return Optional.of(conta);
+                });
 
         Conta resultado = contaService.criarConta(cliente);
 
-        assertNotNull(resultado);
-        assertNotNull(resultado.getNumeroConta());
-        assertTrue(resultado.getNumeroConta().matches("\\d{8}"));
+        assertThat(resultado.getNumeroConta()).isEqualTo("87654321");
 
-        verify(contaRepository).existsByClienteId(clienteId);
+        ArgumentCaptor<String> numeroCaptor = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<UUID> idCaptor = ArgumentCaptor.forClass(UUID.class);
+        ArgumentCaptor<LocalDateTime> dataCaptor = ArgumentCaptor.forClass(LocalDateTime.class);
 
-        ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
+        verify(contaRepository, times(2))
+                .inserirContaSeNumeroDisponivel(
+                        idCaptor.capture(),
+                        numeroCaptor.capture(),
+                        eq("CONTA_DIGITAL"),
+                        eq("ATIVA"),
+                        eq(new BigDecimal("0.00")),
+                        eq(cliente.getId()),
+                        dataCaptor.capture()
+                );
 
-        verify(contaRepository, times(2)).existsByNumeroConta(captor.capture());
+        assertThat(numeroCaptor.getAllValues()).containsExactly("12345678", "87654321");
+        assertThat(idCaptor.getAllValues()).containsOnly(resultado.getId());
+        assertThat(dataCaptor.getAllValues()).containsOnly(dataCaptor.getAllValues().getFirst());
 
-        assertEquals(captor.getAllValues().get(1), resultado.getNumeroConta());
+        verify(numeroContaGenerator, times(2)).gerar();
+        verify(contaRepository).findById(resultado.getId());
+        verify(contaRepository, never()).save(any(Conta.class));
+    }
 
-        verify(contaRepository).save(resultado);
+    @Test
+    void deveLancarExcecaoAoEsgotarTentativasDeGeracao() {
+        when(contaRepository.existsByClienteId(cliente.getId())).thenReturn(false);
+        when(numeroContaGenerator.gerar()).thenReturn("12345678");
+        when(contaRepository.inserirContaSeNumeroDisponivel(
+                any(UUID.class),
+                anyString(),
+                eq("CONTA_DIGITAL"),
+                eq("ATIVA"),
+                eq(new BigDecimal("0.00")),
+                eq(cliente.getId()),
+                any(LocalDateTime.class)
+        )).thenReturn(0);
+
+        assertThatThrownBy(() -> contaService.criarConta(cliente))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("Não foi possível gerar um número de conta disponível.");
+
+        verify(numeroContaGenerator, times(10)).gerar();
+        verify(contaRepository, times(10))
+                .inserirContaSeNumeroDisponivel(
+                        any(UUID.class),
+                        anyString(),
+                        eq("CONTA_DIGITAL"),
+                        eq("ATIVA"),
+                        eq(new BigDecimal("0.00")),
+                        eq(cliente.getId()),
+                        any(LocalDateTime.class)
+                );
+        verify(contaRepository, never()).findById(any(UUID.class));
+        verify(contaRepository, never()).save(any(Conta.class));
         verifyNoInteractions(contaMapper);
     }
 
     @Test
-    @DisplayName("Deve lançar exceção ao esgotar as tentativas de geração")
-    void deveLancarExcecaoAoEsgotarTentativasDeGeracao() {
-        when(contaRepository.existsByClienteId(clienteId)).thenReturn(false);
-        when(contaRepository.existsByNumeroConta(anyString())).thenReturn(true);
+    void deveCriarContaNaUltimaTentativaPermitida() {
+        when(contaRepository.existsByClienteId(cliente.getId())).thenReturn(false);
+        when(numeroContaGenerator.gerar())
+                .thenReturn(
+                        "11111111",
+                        "22222222",
+                        "33333333",
+                        "44444444",
+                        "55555555",
+                        "66666666",
+                        "77777777",
+                        "88888888",
+                        "99999999",
+                        "12345678"
+                );
 
-        IllegalStateException exception = assertThrows(
-                IllegalStateException.class,
-                () -> contaService.criarConta(cliente)
+        when(contaRepository.inserirContaSeNumeroDisponivel(
+                any(UUID.class),
+                anyString(),
+                eq("CONTA_DIGITAL"),
+                eq("ATIVA"),
+                eq(new BigDecimal("0.00")),
+                eq(cliente.getId()),
+                any(LocalDateTime.class)
+        )).thenReturn(0, 0, 0, 0, 0, 0, 0, 0, 0, 1);
+
+        when(contaRepository.findById(any(UUID.class)))
+                .thenAnswer(invocation -> {
+                    conta.setId(invocation.getArgument(0));
+                    return Optional.of(conta);
+                });
+
+        Conta resultado = contaService.criarConta(cliente);
+
+        assertThat(resultado.getNumeroConta()).isEqualTo("12345678");
+
+        verify(numeroContaGenerator, times(10)).gerar();
+        verify(contaRepository, times(10))
+                .inserirContaSeNumeroDisponivel(
+                        any(UUID.class),
+                        anyString(),
+                        eq("CONTA_DIGITAL"),
+                        eq("ATIVA"),
+                        eq(new BigDecimal("0.00")),
+                        eq(cliente.getId()),
+                        any(LocalDateTime.class)
+                );
+
+        verify(contaRepository).findById(resultado.getId());
+    }
+
+    @Test
+    void deveLancarExcecaoQuandoNaoRecuperarContaInserida() {
+        when(contaRepository.existsByClienteId(cliente.getId())).thenReturn(false);
+        when(numeroContaGenerator.gerar()).thenReturn("12345678");
+
+        simularInsercaoComSucesso("12345678");
+
+        when(contaRepository.findById(any(UUID.class))).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> contaService.criarConta(cliente))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("Não foi possível recuperar a conta digital criada.");
+
+        verify(numeroContaGenerator).gerar();
+        verify(contaRepository).findById(any(UUID.class));
+        verifyNoInteractions(contaMapper);
+    }
+
+    @Test
+    void devePropagarOutrasViolacoesDeIntegridadeSemRepetirInsercao() {
+        when(contaRepository.existsByClienteId(cliente.getId())).thenReturn(false);
+        when(numeroContaGenerator.gerar()).thenReturn("12345678");
+
+        DataIntegrityViolationException excecao = new DataIntegrityViolationException("Violação de restrição de integridade.");
+
+        when(contaRepository.inserirContaSeNumeroDisponivel(
+                any(UUID.class),
+                eq("12345678"),
+                eq("CONTA_DIGITAL"),
+                eq("ATIVA"),
+                eq(new BigDecimal("0.00")),
+                eq(cliente.getId()),
+                any(LocalDateTime.class)
+        )).thenThrow(excecao);
+
+        assertThatThrownBy(() -> contaService.criarConta(cliente)).isSameAs(excecao);
+
+        verify(numeroContaGenerator).gerar();
+        verify(contaRepository).inserirContaSeNumeroDisponivel(
+                any(UUID.class),
+                eq("12345678"),
+                eq("CONTA_DIGITAL"),
+                eq("ATIVA"),
+                eq(new BigDecimal("0.00")),
+                eq(cliente.getId()),
+                any(LocalDateTime.class)
         );
 
-        assertEquals("Não foi possível gerar um número de conta disponível.", exception.getMessage());
-
-        verify(contaRepository).existsByClienteId(clienteId);
-        verify(contaRepository, times(10)).existsByNumeroConta(anyString());
-        verify(contaRepository, never()).save(any(Conta.class));
+        verify(contaRepository, never()).findById(any(UUID.class));
         verifyNoInteractions(contaMapper);
+    }
+
+    private void simularInsercaoComSucesso(String numeroConta) {
+        when(contaRepository.inserirContaSeNumeroDisponivel(
+                any(UUID.class),
+                eq(numeroConta),
+                eq("CONTA_DIGITAL"),
+                eq("ATIVA"),
+                eq(new BigDecimal("0.00")),
+                eq(cliente.getId()),
+                any(LocalDateTime.class)
+        )).thenReturn(1);
     }
 }

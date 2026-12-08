@@ -14,7 +14,6 @@ import java.util.UUID;
 public interface ContaRepository extends JpaRepository<Conta, UUID> {
     Optional<Conta> findByClienteId(UUID clienteId);
     boolean existsByClienteId(UUID clienteId);
-    boolean existsByNumeroConta(String numeroConta);
 
     @Modifying(flushAutomatically = true)
     @Query(value = """

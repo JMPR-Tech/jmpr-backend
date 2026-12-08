@@ -4,6 +4,7 @@ import com.jumperguard.dto.ContaResponseDTO;
 import com.jumperguard.dto.SaldoResponseDTO;
 import com.jumperguard.exception.ContaJaExistenteException;
 import com.jumperguard.exception.ContaNaoEncontradaException;
+import com.jumperguard.generator.NumeroContaGenerator;
 import com.jumperguard.mapper.ContaMapper;
 import com.jumperguard.model.Cliente;
 import com.jumperguard.model.Conta;
@@ -14,22 +15,20 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
-import java.security.SecureRandom;
 import java.time.LocalDateTime;
-import java.util.Locale;
 import java.util.UUID;
 
 @Service
 public class ContaService {
-    private static final SecureRandom RANDOM = new SecureRandom();
     private static final int MAX_TENTATIVAS = 10;
-
     private final ContaRepository contaRepository;
     private final ContaMapper contaMapper;
+    private final NumeroContaGenerator numeroContaGenerator;
 
-    public ContaService(ContaRepository contaRepository, ContaMapper contaMapper) {
+    public ContaService(ContaRepository contaRepository, ContaMapper contaMapper, NumeroContaGenerator numeroContaGenerator) {
         this.contaRepository = contaRepository;
         this.contaMapper = contaMapper;
+        this.numeroContaGenerator = numeroContaGenerator;
     }
 
     @Transactional(readOnly = true)
@@ -56,36 +55,34 @@ public class ContaService {
             throw new ContaJaExistenteException("O cliente já possui uma conta digital.");
         }
 
-        Conta conta = new Conta();
+        UUID contaId = UUID.randomUUID();
+        LocalDateTime dataCriacao = LocalDateTime.now();
+        BigDecimal saldoInicial = BigDecimal.ZERO.setScale(2);
 
-        conta.setNumeroConta(gerarNumeroConta());
-        conta.setTipo(TipoConta.CONTA_DIGITAL);
-        conta.setStatus(StatusConta.ATIVA);
-        conta.setSaldo(BigDecimal.ZERO.setScale(2));
-        conta.setCliente(cliente);
-        conta.setDataCriacao(LocalDateTime.now());
+        for (int tentativa = 0; tentativa < MAX_TENTATIVAS; tentativa++) {
+            String numeroConta = numeroContaGenerator.gerar();
+            int registrosInseridos =
+                    contaRepository.inserirContaSeNumeroDisponivel(
+                            contaId,
+                            numeroConta,
+                            TipoConta.CONTA_DIGITAL.name(),
+                            StatusConta.ATIVA.name(),
+                            saldoInicial,
+                            cliente.getId(),
+                            dataCriacao
+                    );
 
-        return contaRepository.save(conta);
+            if (registrosInseridos == 1) {
+                return contaRepository.findById(contaId)
+                        .orElseThrow(() -> new IllegalStateException("Não foi possível recuperar a conta digital criada."));
+            }
+        }
+
+        throw new IllegalStateException("Não foi possível gerar um número de conta disponível.");
     }
 
     private Conta buscarContaPorId(UUID id) {
         return contaRepository.findById(id)
                 .orElseThrow(() -> new ContaNaoEncontradaException("Conta não encontrada."));
-    }
-
-    private String gerarNumeroConta() {
-        for (int tentativa = 0; tentativa < MAX_TENTATIVAS; tentativa++) {
-            String numeroConta = String.format(
-                    Locale.ROOT,
-                    "%08d",
-                    RANDOM.nextInt(100_000_000)
-            );
-
-            if (!contaRepository.existsByNumeroConta(numeroConta)) {
-                return numeroConta;
-            }
-        }
-
-        throw new IllegalStateException("Não foi possível gerar um número de conta disponível.");
     }
 }
