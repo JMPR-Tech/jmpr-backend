@@ -14,6 +14,9 @@ import com.jumperguard.model.Conta;
 import com.jumperguard.model.StatusConta;
 import com.jumperguard.model.TipoConta;
 import com.jumperguard.repository.ContaRepository;
+
+import jakarta.persistence.EntityManager;
+
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -30,11 +33,18 @@ public class ContaService {
     private final ContaRepository contaRepository;
     private final ContaMapper contaMapper;
     private final NumeroContaGenerator numeroContaGenerator;
+    private final EntityManager entityManager;
 
-    public ContaService(ContaRepository contaRepository, ContaMapper contaMapper, NumeroContaGenerator numeroContaGenerator) {
+    public ContaService(
+            ContaRepository contaRepository,
+            ContaMapper contaMapper,
+            NumeroContaGenerator numeroContaGenerator,
+            EntityManager entityManager
+    ) {
         this.contaRepository = contaRepository;
         this.contaMapper = contaMapper;
         this.numeroContaGenerator = numeroContaGenerator;
+        this.entityManager = entityManager;
     }
 
     @Transactional(readOnly = true)
@@ -132,8 +142,13 @@ public class ContaService {
             throw new ValorMovimentacaoInvalidoException("O identificador da conta deve ser informado.");
         }
 
-        return contaRepository.findByIdForUpdate(contaId)
+        Conta conta = contaRepository.findByIdForUpdate(contaId)
                 .orElseThrow(() -> new ContaNaoEncontradaException("Conta não encontrada."));
+
+        entityManager.flush();
+        entityManager.refresh(conta);
+
+        return conta;
     }
 
     private void validarContaAtiva(Conta conta) {
@@ -157,6 +172,7 @@ public class ContaService {
 
         try {
             return valor.setScale(2, RoundingMode.UNNECESSARY);
+
         } catch (ArithmeticException ex) {
             throw new ValorMovimentacaoInvalidoException("O valor da movimentação deve possuir no máximo duas casas decimais significativas.");
         }
