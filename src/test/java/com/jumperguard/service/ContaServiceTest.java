@@ -2,6 +2,9 @@ package com.jumperguard.service;
 
 import com.jumperguard.dto.ContaResponseDTO;
 import com.jumperguard.dto.SaldoResponseDTO;
+import com.jumperguard.exception.ContaInativaException;
+import com.jumperguard.exception.SaldoInsuficienteException;
+import com.jumperguard.exception.ValorMovimentacaoInvalidoException;
 import com.jumperguard.exception.ContaJaExistenteException;
 import com.jumperguard.exception.ContaNaoEncontradaException;
 import com.jumperguard.generator.NumeroContaGenerator;
@@ -15,6 +18,9 @@ import com.jumperguard.repository.ContaRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
@@ -408,6 +414,146 @@ class ContaServiceTest {
 
         verify(contaRepository, never()).findById(any(UUID.class));
         verifyNoInteractions(contaMapper);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"true, 25.50, 125.50", "false, 25.50, 74.50",
+            "true, 10.500, 110.50", "false, 10.500, 89.50",
+            "true, 0.01, 100.01", "false, 0.01, 99.99",
+            "false, 100.00, 0.00"})
+    void deveMovimentarSaldoComSucesso(boolean credito, String valor, String esperado) {
+        conta.setSaldo(new BigDecimal("100.00"));
+        simularContaBloqueadaParaEscrita();
+
+        movimentar(credito, conta.getId(), new BigDecimal(valor));
+
+        verificarMovimentacaoPersistida(esperado);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void deveRejeitarContaInexistente(boolean credito) {
+        when(contaRepository.findByIdForUpdate(conta.getId())).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> movimentar(credito, conta.getId(), BigDecimal.ONE))
+                .isInstanceOf(ContaNaoEncontradaException.class)
+                .hasMessage("Conta não encontrada.");
+
+        verificarMovimentacaoRejeitada("0.00");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void deveRejeitarIdentificadorNulo(boolean credito) {
+        assertThatThrownBy(() -> movimentar(credito, null, BigDecimal.ONE))
+                .isInstanceOf(ValorMovimentacaoInvalidoException.class)
+                .hasMessage("O identificador da conta deve ser informado.");
+
+        verifyNoInteractions(contaRepository, contaMapper, numeroContaGenerator);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"true, BLOQUEADA", "false, BLOQUEADA",
+            "true, ENCERRADA", "false, ENCERRADA"})
+    void deveRejeitarContaInativa(boolean credito, StatusConta status) {
+        conta.setSaldo(new BigDecimal("100.00"));
+        conta.setStatus(status);
+        simularContaBloqueadaParaEscrita();
+
+        assertThatThrownBy(() -> movimentar(credito, conta.getId(), BigDecimal.ONE))
+                .isInstanceOf(ContaInativaException.class)
+                .hasMessage("A conta precisa estar ativa para realizar movimentações financeiras.");
+
+        verificarMovimentacaoRejeitada("100.00");
+    }
+
+    @ParameterizedTest
+    @CsvSource(value = {
+            "true|NULL|O valor da movimentação deve ser informado.",
+            "false|NULL|O valor da movimentação deve ser informado.",
+            "true|0.00|O valor da movimentação deve ser maior que zero.",
+            "false|0.00|O valor da movimentação deve ser maior que zero.",
+            "true|-10.00|O valor da movimentação deve ser maior que zero.",
+            "false|-10.00|O valor da movimentação deve ser maior que zero.",
+            "true|10.001|O valor da movimentação deve possuir no máximo duas casas decimais significativas.",
+            "false|10.001|O valor da movimentação deve possuir no máximo duas casas decimais significativas.",
+            "true|100000000000000000.00|O valor da movimentação ultrapassa o limite suportado.",
+            "false|100000000000000000.00|O valor da movimentação ultrapassa o limite suportado."
+    }, delimiter = '|', nullValues = "NULL")
+    void deveRejeitarValorInvalido(boolean credito, String valor, String mensagem) {
+        conta.setSaldo(new BigDecimal("100.00"));
+        BigDecimal valorMovimentacao = valor == null ? null : new BigDecimal(valor);
+
+        assertThatThrownBy(() -> movimentar(credito, conta.getId(), valorMovimentacao))
+                .isInstanceOf(ValorMovimentacaoInvalidoException.class)
+                .hasMessage(mensagem);
+
+        assertThat(conta.getSaldo()).isEqualTo(new BigDecimal("100.00"));
+        verifyNoInteractions(contaRepository, contaMapper, numeroContaGenerator);
+    }
+
+    @Test
+    void deveRejeitarCreditoQueUltrapassaSaldoMaximo() {
+        conta.setSaldo(new BigDecimal("99999999999999999.99"));
+        simularContaBloqueadaParaEscrita();
+
+        assertThatThrownBy(() -> contaService.creditar(conta.getId(), new BigDecimal("0.01")))
+                .isInstanceOf(ValorMovimentacaoInvalidoException.class)
+                .hasMessage("A operação ultrapassa o limite de saldo suportado.");
+
+        verificarMovimentacaoRejeitada("99999999999999999.99");
+    }
+
+    @Test
+    void devePermitirCreditoAteSaldoMaximo() {
+        conta.setSaldo(new BigDecimal("99999999999999999.98"));
+        simularContaBloqueadaParaEscrita();
+
+        contaService.creditar(conta.getId(), new BigDecimal("0.01"));
+
+        verificarMovimentacaoPersistida("99999999999999999.99");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"100.00, 100.01", "0.00, 0.01"})
+    void deveRejeitarDebitoComSaldoInsuficiente(String saldo, String valor) {
+        conta.setSaldo(new BigDecimal(saldo));
+        simularContaBloqueadaParaEscrita();
+
+        assertThatThrownBy(() -> contaService.debitar(conta.getId(), new BigDecimal(valor)))
+                .isInstanceOf(SaldoInsuficienteException.class)
+                .hasMessage("Saldo insuficiente para realizar a operação.");
+
+        verificarMovimentacaoRejeitada(saldo);
+    }
+
+    private void movimentar(boolean credito, UUID id, BigDecimal valor) {
+        if (credito) {
+            contaService.creditar(id, valor);
+        } else {
+            contaService.debitar(id, valor);
+        }
+    }
+
+    private void simularContaBloqueadaParaEscrita() {
+        when(contaRepository.findByIdForUpdate(conta.getId())).thenReturn(Optional.of(conta));
+    }
+
+    private void verificarMovimentacaoPersistida(String saldoEsperado) {
+        assertThat(conta.getSaldo()).isEqualTo(new BigDecimal(saldoEsperado));
+        org.mockito.InOrder ordem = inOrder(contaRepository);
+        ordem.verify(contaRepository).findByIdForUpdate(conta.getId());
+        ordem.verify(contaRepository).save(same(conta));
+        verifyNoMoreInteractions(contaRepository);
+        verifyNoInteractions(contaMapper, numeroContaGenerator);
+    }
+
+    private void verificarMovimentacaoRejeitada(String saldoEsperado) {
+        assertThat(conta.getSaldo()).isEqualTo(new BigDecimal(saldoEsperado));
+        verify(contaRepository).findByIdForUpdate(conta.getId());
+        verify(contaRepository, never()).save(any(Conta.class));
+        verifyNoMoreInteractions(contaRepository);
+        verifyNoInteractions(contaMapper, numeroContaGenerator);
     }
 
     private void simularInsercaoComSucesso(String numeroConta) {
