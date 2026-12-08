@@ -42,7 +42,7 @@ build/
 
 ### Segredos (chaves e senhas nunca vão para o GitHub) ###
 .env
-.env.*
+.env
 !.env.example
 application-local.properties
 application-local.yml
