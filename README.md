@@ -23,6 +23,22 @@ Pacotes por funcionalidade: `com.jumperguard.<modulo>.<camada>`.
 Camadas de cada módulo: `controller`, `service`, `repository`, `dto`, `entity`.
 O módulo `cliente` é o modelo.
 
+### Assistente virtual (Jumper)
+
+Assistente de IA com Spring AI + Groq. Tira dúvidas sobre Pix, golpes e Pausa Preventiva, com memória das últimas 10 mensagens da conversa. **Nunca executa operações** (RN16) e **não usa idade como critério de risco** (RN17).
+
+**Configuração:** a chave do Groq fica **somente** na variável de ambiente `GROQ_API_KEY` (crie em console.groq.com). Nunca coloque a chave em arquivos do projeto.
+
+    export GROQ_API_KEY=sua_chave
+
+Sem a chave, a aplicação sobe normalmente e o chat responde 502 com uma mensagem explicativa. Modelo padrão: `openai/gpt-oss-120b` (pode ser trocado com `GROQ_MODEL`).
+
+| Método | Rota | Descrição |
+|---|---|---|
+| POST | `/api/assistente/chat` | Envia mensagem (`conversaId` opcional para continuar a conversa) |
+| GET | `/api/assistente/conversas` | Lista as conversas |
+| GET | `/api/assistente/conversas/{id}` | Mostra a conversa com as mensagens |
+
 ### Módulos (pacotes)
 
 Cada módulo é criado no card correspondente, usando exatamente estes nomes:
