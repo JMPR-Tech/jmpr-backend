@@ -28,6 +28,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -38,6 +39,7 @@ class MovimentacaoContaIntegrationTest {
     private static final BigDecimal SALDO_ORIGEM = new BigDecimal("500.00");
     private static final BigDecimal SALDO_DESTINO = new BigDecimal("200.00");
     private static final String MENSAGEM_FALHA_SIMULADA = "Falha simulada durante a movimentação financeira.";
+    private static final AtomicInteger contadorTelefones = new AtomicInteger(0);
 
     @Autowired
     private ContaService contaService;
@@ -360,11 +362,16 @@ class MovimentacaoContaIntegrationTest {
     }
 
     private UUID cadastrarClienteComConta(String nome, String cpf, String email) {
+        String telefone = String.format(
+                "8999999%04d",
+                contadorTelefones.incrementAndGet()
+        );
+
         ClienteRequestDTO request = new ClienteRequestDTO(
                 nome,
                 cpf,
                 email,
-                "89999999999",
+                telefone,
                 LocalDate.of(1998, 5, 15),
                 "Teste@123",
                 "Piauí, Brasil"
