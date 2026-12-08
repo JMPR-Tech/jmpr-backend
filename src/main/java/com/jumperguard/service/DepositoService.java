@@ -52,6 +52,17 @@ public class DepositoService {
     }
 
     @Transactional(readOnly = true)
+    public List<DepositoResponseDTO> listarPorConta(UUID contaId) {
+        if (!contaRepository.existsById(contaId)) {
+            throw new ContaNaoEncontradaException("Conta não encontrada.");
+        }
+
+        return depositoRepository.findByContaId(contaId).stream()
+                .map(mapper::toResponse)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
     public DepositoResponseDTO buscarPorId(UUID id) {
         return depositoRepository.findById(id)
                 .map(mapper::toResponse)
