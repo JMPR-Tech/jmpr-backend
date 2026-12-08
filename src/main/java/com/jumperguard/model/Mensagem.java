@@ -21,7 +21,7 @@ public class Mensagem {
     @Column(nullable = false, length = 20)
     private TipoMensagem tipo;
 
-    @Column(nullable = false, length = 4000)
+    @Column(nullable = false, columnDefinition = "TEXT")
     private String conteudo;
 
     @Column(nullable = false)
