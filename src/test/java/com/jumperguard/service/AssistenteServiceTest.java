@@ -221,4 +221,44 @@ class AssistenteServiceTest {
 
         assertThrows(ConversaNaoEncontradaException.class, () -> assistenteService.buscarConversa(conversaId));
     }
+
+    // ===== Mensagens =====
+
+    @Test
+    @DisplayName("Salva a mensagem do cliente (sem espaços nas pontas) e depois a resposta do assistente")
+    void deveSalvarMensagemDoClienteEResposta() {
+        when(conversaRepository.findById(conversaId)).thenReturn(Optional.of(conversa));
+        when(mensagemRepository.findByConversaIdOrderByDataHoraDesc(eq(conversaId), any(Pageable.class)))
+                .thenReturn(List.of());
+        when(modeloLinguagem.responder(anyList(), anyString())).thenReturn("  Resposta do Jumper  ");
+
+        assistenteService.enviarMensagem(new ChatRequestDTO(conversaId, "  Como faço um Pix?  "));
+
+        ArgumentCaptor<Mensagem> captor = ArgumentCaptor.forClass(Mensagem.class);
+        verify(mensagemRepository, times(2)).save(captor.capture());
+        Mensagem doCliente = captor.getAllValues().get(0);
+        Mensagem doAssistente = captor.getAllValues().get(1);
+
+        assertEquals(TipoMensagem.CLIENTE, doCliente.getTipo());
+        assertEquals("Como faço um Pix?", doCliente.getConteudo());
+        assertSame(conversa, doCliente.getConversa());
+
+        assertEquals(TipoMensagem.ASSISTENTE, doAssistente.getTipo());
+        assertSame(conversa, doAssistente.getConversa());
+        assertNotNull(doAssistente.getDataHora());
+    }
+
+    @Test
+    @DisplayName("Atualiza a data de atualização da conversa ao receber mensagem")
+    void deveAtualizarDataDaConversa() {
+        LocalDateTime antes = conversa.getDataAtualizacao();
+        when(conversaRepository.findById(conversaId)).thenReturn(Optional.of(conversa));
+        when(mensagemRepository.findByConversaIdOrderByDataHoraDesc(eq(conversaId), any(Pageable.class)))
+                .thenReturn(List.of());
+        when(modeloLinguagem.responder(anyList(), anyString())).thenReturn("Ok");
+
+        assistenteService.enviarMensagem(new ChatRequestDTO(conversaId, "Oi"));
+
+        assertTrue(conversa.getDataAtualizacao().isAfter(antes));
+    }
 }
