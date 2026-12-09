@@ -241,4 +241,32 @@ public class GlobalExceptionHandler {
                 .body(corpo);
     }
 
+    @ExceptionHandler(PixParaPropriaContaException.class)
+    public ResponseEntity<ErrorResponse> handlePixParaPropriaConta(
+            PixParaPropriaContaException ex
+    ) {
+        ErrorResponse corpo = new ErrorResponse(
+                ex.getMessage(),
+                LocalDateTime.now()
+        );
+
+        return ResponseEntity
+                .status(HttpStatus.BAD_REQUEST)
+                .body(corpo);
+    }
+
+    @ExceptionHandler(PixRequisicaoInvalidaException.class)
+    public ResponseEntity<ErrorResponse> handlePixRequisicaoInvalida(
+            PixRequisicaoInvalidaException ex
+    ) {
+        ErrorResponse corpo = new ErrorResponse(
+                ex.getMessage(),
+                LocalDateTime.now()
+        );
+
+        return ResponseEntity
+                .status(HttpStatus.BAD_REQUEST)
+                .body(corpo);
+    }
+
 }
