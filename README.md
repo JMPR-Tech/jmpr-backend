@@ -2,26 +2,91 @@
 
 API do Jumper Guard em Java 21 + Spring Boot 4.
 
+O Jumper Guard é uma conta digital simulada que protege os clientes contra golpes no Pix. Cada Pix enviado passa por uma análise de risco feita por um modelo de Machine Learning (repositório `jmpr-ml`). Quando o risco é alto, a **Pausa Preventiva** segura a transferência antes do envio: o dinheiro continua na conta e o cliente revisa com calma se confirma ou cancela. O cliente também pode ligar um modo de proteção por horário, e conta com um assistente virtual (IA) que tira dúvidas sobre Pix e golpes, sem nunca executar operações.
+
+Este repositório é o backend: cadastro de clientes, contas, depósitos, Pix com análise de risco e o assistente.
+
 #### Como rodar
 
-Requisito: JDK 21.
+**Requisitos:** JDK 21 e PostgreSQL 16. O jeito mais simples de ter o PostgreSQL é pelo Docker. Não precisa instalar o Maven: o projeto usa o `mvnw`.
 
-```
-./mvnw spring-boot:run        # Linux/Mac
-.\mvnw.cmd spring-boot:run    # Windows
-```
+**1. Subir o banco** (só na primeira vez; depois, `docker start jumperguard-db`):
 
-- Health: http://localhost:8080/actuator/health
+    docker run --name jumperguard-db -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=jumperguard -p 5432:5432 -d postgres:16
+
+Sem Docker: num PostgreSQL instalado na máquina, crie um banco chamado `jumperguard`. As tabelas são criadas pela aplicação ao subir.
+
+**2. Conferir as variáveis do banco.** Se o banco foi criado com o comando acima, não precisa configurar nada: os valores padrão já funcionam. Caso contrário, defina:
+
+| Variável | Padrão | Para que serve |
+|---|---|---|
+| `DB_URL` | `jdbc:postgresql://localhost:5432/jumperguard` | endereço do banco |
+| `DB_USERNAME` | `postgres` | usuário do banco |
+| `DB_PASSWORD` | `postgres` | senha do banco |
+
+**3. Subir a API:**
+
+    ./mvnw spring-boot:run        # Linux/Mac
+    .\mvnw.cmd spring-boot:run    # Windows
+
+**4. Conferir:**
+
+- Health: http://localhost:8080/actuator/health (deve mostrar `"status":"UP"`)
 - Swagger: http://localhost:8080/swagger-ui.html
 
-Se a porta 8080 estiver ocupada:
-`./mvnw spring-boot:run -Dspring-boot.run.arguments=--server.port=8081`
+Se a porta 8080 estiver ocupada, suba em outra porta. No PowerShell, as aspas são obrigatórias:
+
+    ./mvnw spring-boot:run -Dspring-boot.run.arguments=--server.port=8081          # Linux/Mac
+    .\mvnw.cmd spring-boot:run "-Dspring-boot.run.arguments=--server.port=8081"    # Windows
+
+Se aparecer `Connection to localhost:5432 refused`, o banco não está rodando: volte ao passo 1.
+
+#### Testes
+
+Os testes usam um banco separado, `jumperguard_test`, no mesmo PostgreSQL (porta 5432). As tabelas são recriadas a cada execução.
+
+Criar o banco de testes (só na primeira vez):
+
+    docker exec jumperguard-db psql -U postgres -c "CREATE DATABASE jumperguard_test;"
+
+Rodar (a senha do banco precisa estar em `DB_PASSWORD`):
+
+    DB_PASSWORD=postgres ./mvnw test                    # Linux/Mac
+    $env:DB_PASSWORD="postgres"; .\mvnw.cmd test         # Windows (PowerShell)
+
+Os testes não precisam da chave do Groq nem de internet.
+
+#### Análise de risco do Pix (Machine Learning)
+
+Por padrão, a API usa um **classificador simulado**: todo Pix recebe o risco definido em `PIX_RISCO_MOCK` (padrão `BAIXO`). Assim dá para rodar o backend sem a API de ML.
+
+Para ver a Pausa Preventiva acontecer com o classificador simulado, suba a API com `PIX_RISCO_MOCK=ALTO`.
+
+Para usar o modelo de verdade, suba o `jmpr-ml` (porta 8000) e defina:
+
+| Variável | Valor | Para que serve |
+|---|---|---|
+| `ML_CLASSIFICADOR` | `real` | troca o classificador simulado pela API de ML |
+| `ML_API_URL` | `http://localhost:8000` | endereço da API de ML, sem caminho no final (a API chama `/api/v1/analise-risco`) |
+
+Com `ML_CLASSIFICADOR=real`, se a API de ML estiver fora do ar, a criação do Pix responde 503.
 
 ### Estrutura
 
-Pacotes por funcionalidade: `com.jumperguard.<modulo>.<camada>`.
-Camadas de cada módulo: `controller`, `service`, `repository`, `dto`, `entity`.
-O módulo `cliente` é o modelo.
+Pacotes por camada, dentro de `com.jumperguard`:
+
+| Pacote | O que tem |
+|---|---|
+| `controller` | rotas da API (`ClienteController`, `ContaController`, `DepositoController`, `PixController`, `AssistenteController`) |
+| `service` | regras de negócio, incluindo a classificação de risco do Pix |
+| `repository` | acesso ao banco com Spring Data JPA |
+| `model` | entidades JPA e enums |
+| `dto` | objetos de entrada e saída da API |
+| `mapper` | conversão entre entidades e DTOs |
+| `client` | integrações externas: API de ML (`MlClient`) e Groq (`GroqModeloLinguagemClient`) |
+| `exception` | exceções e `GlobalExceptionHandler`, que padroniza as respostas de erro |
+| `config` | configurações de segurança e do cliente HTTP |
+| `generator` | geração do número da conta |
 
 ### Assistente virtual (Jumper)
 
@@ -50,18 +115,3 @@ Sem a chave, a aplicação sobe normalmente e o chat responde 502 com uma mensag
 | POST | `/api/assistente/chat` | Envia mensagem (`conversaId` opcional para continuar a conversa) |
 | GET | `/api/assistente/conversas` | Lista as conversas |
 | GET | `/api/assistente/conversas/{id}` | Mostra a conversa com as mensagens |
-
-### Módulos (pacotes)
-
-Cada módulo é criado no card correspondente, usando exatamente estes nomes:
-
-| Pacote | Card |
-|---|---|
-| cliente | Cadastro de Clientes |
-| conta | Contas Digitais Simuladas |
-| deposito | Depósitos Simulados |
-| pix | Transferências Pix |
-| movimentacao | Histórico e Extrato |
-| assistente | Assistente de IA |
-| common/exception | Tratamento global de erros |
-| config | Configurações (CORS, Swagger) |
