@@ -2,7 +2,6 @@
 package com.jumperguard.dto;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
-
 import java.math.BigDecimal;
 
 public record MlRequestDTO(
@@ -29,10 +28,9 @@ public record MlRequestDTO(
         String destinoNovo,
 
         @JsonProperty("idade_conta_destino_dias")
-        BigDecimal idadeContaDestinoDias,
+        Long idadeContaDestinoDias,
 
         @JsonProperty("transacoes_24h")
         Integer transacoes24h
 
-) {
-}
+) {}

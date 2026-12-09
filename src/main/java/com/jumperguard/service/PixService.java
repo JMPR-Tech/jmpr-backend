@@ -1,6 +1,7 @@
 
 package com.jumperguard.service;
 
+import com.jumperguard.dto.MlRequestDTO;
 import com.jumperguard.dto.PixRequestDTO;
 import com.jumperguard.dto.PixVerificacaoRequestDTO;
 import com.jumperguard.exception.PixEstadoInvalidoException;
@@ -16,8 +17,12 @@ import com.jumperguard.dto.PixResponseDTO;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.time.Period;
+import java.time.temporal.ChronoUnit;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -165,8 +170,8 @@ public class PixService {
                 );
     }
 
-    private ClassificacaoRisco classificarRisco() {
-        return classificadorRisco.classificar();
+    private ClassificacaoRisco classificarRisco(MlRequestDTO request) {
+        return classificadorRisco.classificar(request);
     }
 
 
@@ -184,7 +189,16 @@ public class PixService {
 
         Conta contaDestino = buscarContaDestinatario(destinatario);
 
-        ClassificacaoRisco classificacao = classificarRisco();
+        LocalDateTime agora = LocalDateTime.now();
+
+        MlRequestDTO requisicaoMl = montarMlRequestDTO(
+                dto,
+                contaOrigem,
+                contaDestino,
+                agora
+        );
+
+        ClassificacaoRisco classificacao = classificarRisco(requisicaoMl);
 
         TransacaoPix transacao = new TransacaoPix();
 
@@ -327,6 +341,68 @@ public class PixService {
         return !dentroDoHorarioPermitido;
     }
 
+    private MlRequestDTO montarMlRequestDTO(
+            PixRequestDTO dto,
+            Conta contaOrigem,
+            Conta contaDestino,
+            LocalDateTime agora
+    ) {
+        Cliente clienteOrigem = contaOrigem.getCliente();
+
+        LocalDate dataNascimento = clienteOrigem.getDataNascimento();
+
+        if (dataNascimento == null || dataNascimento.isAfter(agora.toLocalDate())) {
+            throw new IllegalStateException(
+                    "A data de nascimento do cliente de origem é inválida."
+            );
+        }
+
+        int idadeCliente = Period.between(
+                dataNascimento,
+                agora.toLocalDate()
+        ).getYears();
+
+        boolean possuiTransacaoAnterior =
+                transacaoPixRepository.existeTransacaoAnterior(
+                        contaOrigem.getId(),
+                        contaDestino.getId(),
+                        agora
+                );
+
+        String destinoNovo = possuiTransacaoAnterior ? "nao" : "sim";
+
+        long transacoesAnteriores =
+                transacaoPixRepository.contarTransacoesUltimas24Horas(
+                        contaOrigem.getId(),
+                        agora.minusHours(24),
+                        agora
+                );
+
+        int transacoes24h = Math.toIntExact(transacoesAnteriores + 1);
+
+        // Idade da conta de destino em dias
+        Long idadeContaDestinoDias = null;
+
+        if (contaDestino.getDataCriacao() != null) {
+            idadeContaDestinoDias = ChronoUnit.DAYS.between(
+                    contaDestino.getDataCriacao(),
+                    agora
+            );
+        }
+
+        return new MlRequestDTO(
+                idadeCliente,
+                contaOrigem.getTipo().name().toLowerCase(Locale.ROOT),
+                "transferencia",
+                "pix",
+                null,
+                dto.valor(),
+                contaOrigem.getSaldo(),
+                destinoNovo,
+                idadeContaDestinoDias,
+                transacoes24h
+        );
+    }
 
 
 
