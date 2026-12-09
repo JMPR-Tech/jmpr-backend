@@ -1,3 +1,4 @@
+
 package com.jumperguard.config;
 
 import org.springframework.context.annotation.Bean;
@@ -10,16 +11,35 @@ import org.springframework.security.web.SecurityFilterChain;
 
 @Configuration
 public class SecurityConfig {
+
     @Bean
     public PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder();
     }
 
     @Bean
-    @Profile({"dev", "test"})
-    public SecurityFilterChain devSecurityFilterChain(HttpSecurity http) throws Exception {
+    @Profile({"dev", "local", "test"})
+    public SecurityFilterChain devSecurityFilterChain(HttpSecurity http)
+            throws Exception {
+
         return http
                 .csrf(csrf -> csrf.disable())
+                .authorizeHttpRequests(auth -> auth
+                        .anyRequest().permitAll()
+                )
+                .build();
+    }
+
+    @Bean
+    @Profile("test-local")
+    public SecurityFilterChain testLocalSecurityFilterChain(HttpSecurity http)
+            throws Exception {
+
+        return http
+                .csrf(csrf -> csrf.disable())
+                .headers(headers -> headers
+                        .frameOptions(frame -> frame.sameOrigin())
+                )
                 .authorizeHttpRequests(auth -> auth
                         .anyRequest().permitAll()
                 )
