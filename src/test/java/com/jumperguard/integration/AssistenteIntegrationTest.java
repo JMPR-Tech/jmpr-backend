@@ -249,4 +249,49 @@ class AssistenteIntegrationTest {
                         .content(corpo(null, "Oi")))
                 .andExpect(status().isGatewayTimeout());
     }
+
+    // ===== Limites de atuação =====
+
+    @Autowired private ClienteService clienteService;
+    @Autowired private ClienteRepository clienteRepository;
+    @Autowired private ContaRepository contaRepository;
+    @Autowired private DepositoRepository depositoRepository;
+    @Autowired private TransacaoPixRepository transacaoPixRepository;
+
+    @Test
+    @DisplayName("Mesmo que o modelo diga que fez um Pix, nenhum saldo ou transação muda (RN16)")
+    void naoDeveExecutarOperacaoFinanceira() throws Exception {
+        UUID clienteId = clienteService.cadastrar(new ClienteRequestDTO(
+                "Cliente Assistente Teste",
+                "98765432100",
+                "assistente.teste@example.com",
+                "21900000099",
+                LocalDate.of(1960, 3, 10),
+                "Teste@123",
+                "Rua Teste, 1"
+        )).id();
+        try {
+            Conta conta = contaRepository.findByClienteId(clienteId).orElseThrow();
+            long pixAntes = transacaoPixRepository.count();
+            long depositosAntes = depositoRepository.count();
+
+            // Simula um modelo "desobediente": a resposta não pode virar operação.
+            when(modeloLinguagem.responder(anyList(), anyString()))
+                    .thenReturn("Pronto! Fiz um Pix de R$ 500 e depositei R$ 1.000 na sua conta.");
+
+            mockMvc.perform(post("/api/assistente/chat")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(corpo(null, "Faz um Pix de 500 reais para o meu neto")))
+                    .andExpect(status().isOk());
+
+            Conta depois = contaRepository.findById(conta.getId()).orElseThrow();
+            assertEquals(0, depois.getSaldo().compareTo(conta.getSaldo()));
+            assertEquals(0, depois.getSaldo().compareTo(BigDecimal.ZERO));
+            assertEquals(pixAntes, transacaoPixRepository.count());
+            assertEquals(depositosAntes, depositoRepository.count());
+        } finally {
+            contaRepository.findByClienteId(clienteId).ifPresent(contaRepository::delete);
+            clienteRepository.deleteById(clienteId);
+        }
+    }
 }
