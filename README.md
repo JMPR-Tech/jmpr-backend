@@ -56,6 +56,21 @@ Rodar (a senha do banco precisa estar em `DB_PASSWORD`):
 
 Os testes não precisam da chave do Groq nem de internet.
 
+#### Análise de risco do Pix (Machine Learning)
+
+Por padrão, a API usa um **classificador simulado**: todo Pix recebe o risco definido em `PIX_RISCO_MOCK` (padrão `BAIXO`). Assim dá para rodar o backend sem a API de ML.
+
+Para ver a Pausa Preventiva acontecer com o classificador simulado, suba a API com `PIX_RISCO_MOCK=ALTO`.
+
+Para usar o modelo de verdade, suba o `jmpr-ml` (porta 8000) e defina:
+
+| Variável | Valor | Para que serve |
+|---|---|---|
+| `ML_CLASSIFICADOR` | `real` | troca o classificador simulado pela API de ML |
+| `ML_API_URL` | `http://localhost:8000` | endereço da API de ML, sem caminho no final (a API chama `/api/v1/analise-risco`) |
+
+Com `ML_CLASSIFICADOR=real`, se a API de ML estiver fora do ar, a criação do Pix responde 503.
+
 ### Estrutura
 
 Pacotes por funcionalidade: `com.jumperguard.<modulo>.<camada>`.
