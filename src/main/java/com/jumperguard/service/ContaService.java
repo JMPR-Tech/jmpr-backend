@@ -218,9 +218,9 @@ public class ContaService {
                         new ContaNaoEncontradaException("Conta não encontrada.")
                 );
 
-        conta.setModoProtecaoAtivo(request.getModoProtecaoAtivo());
-        conta.setHorarioProtecaoInicio(request.getHorarioProtecaoInicio());
-        conta.setHorarioProtecaoFim(request.getHorarioProtecaoFim());
+        conta.setModoProtecaoAtivo(request.modoProtecaoAtivo());
+        conta.setHorarioProtecaoInicio(request.horarioProtecaoInicio());
+        conta.setHorarioProtecaoFim(request.horarioProtecaoFim());
 
         Conta contaAtualizada = contaRepository.save(conta);
 

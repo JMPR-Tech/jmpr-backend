@@ -1,11 +1,18 @@
 
 package com.jumperguard.service;
 
+import com.jumperguard.dto.MlRequestDTO;
 import com.jumperguard.model.ClassificacaoRisco;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 @Component
+@ConditionalOnProperty(
+        name = "ml.classificador",
+        havingValue = "mock",
+        matchIfMissing = true
+)
 public class ClassificadorRiscoMock implements ClassificadorRisco {
 
     private final ClassificacaoRisco classificacao;
@@ -19,7 +26,7 @@ public class ClassificadorRiscoMock implements ClassificadorRisco {
     }
 
     @Override
-    public ClassificacaoRisco classificar() {
+    public ClassificacaoRisco classificar(MlRequestDTO request) {
         return classificacao;
     }
 }
