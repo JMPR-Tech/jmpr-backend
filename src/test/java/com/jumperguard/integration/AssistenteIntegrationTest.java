@@ -1,0 +1,182 @@
+package com.jumperguard.integration;
+
+import com.jumperguard.client.ModeloLinguagemClient;
+import com.jumperguard.dto.ClienteRequestDTO;
+import com.jumperguard.exception.AssistenteIndisponivelException;
+import com.jumperguard.model.Conta;
+import com.jumperguard.model.Mensagem;
+import com.jumperguard.model.TipoMensagem;
+import com.jumperguard.repository.ClienteRepository;
+import com.jumperguard.repository.ContaRepository;
+import com.jumperguard.repository.ConversaRepository;
+import com.jumperguard.repository.DepositoRepository;
+import com.jumperguard.repository.MensagemRepository;
+import com.jumperguard.repository.TransacaoPixRepository;
+import com.jumperguard.service.ClienteService;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import static org.hamcrest.Matchers.*;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+/**
+ * Fluxo completo do assistente pelas rotas HTTP, com o banco de teste.
+ * O Groq é substituído por um mock: os testes não dependem de chave nem de internet.
+ */
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+class AssistenteIntegrationTest {
+
+    @Autowired private MockMvc mockMvc;
+    @Autowired private ConversaRepository conversaRepository;
+    @Autowired private MensagemRepository mensagemRepository;
+
+    @MockitoBean private ModeloLinguagemClient modeloLinguagem;
+
+    @BeforeEach
+    void setUp() {
+        limparConversas();
+    }
+
+    @AfterEach
+    void tearDown() {
+        limparConversas();
+    }
+
+    private void limparConversas() {
+        mensagemRepository.deleteAll();
+        conversaRepository.deleteAll();
+    }
+
+    private static String corpo(UUID conversaId, String mensagem) {
+        String id = conversaId == null ? "null" : "\"" + conversaId + "\"";
+        return "{\"conversaId\": " + id + ", \"mensagem\": \"" + mensagem + "\"}";
+    }
+
+    private MvcResult enviar(UUID conversaId, String mensagem) throws Exception {
+        return mockMvc.perform(post("/api/assistente/chat")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(corpo(conversaId, mensagem)))
+                .andReturn();
+    }
+
+    private static UUID conversaIdDa(MvcResult resultado) throws Exception {
+        Matcher m = Pattern.compile("\"conversaId\":\"([^\"]+)\"")
+                .matcher(resultado.getResponse().getContentAsString());
+        assertTrue(m.find(), "a resposta deveria trazer o conversaId");
+        return UUID.fromString(m.group(1));
+    }
+
+    // ===== Conversas =====
+
+    @Test
+    @DisplayName("POST /chat sem conversaId cria conversa e grava as duas mensagens")
+    void deveCriarConversaEGravarMensagens() throws Exception {
+        when(modeloLinguagem.responder(anyList(), anyString())).thenReturn("Olá! Como posso ajudar?");
+
+        mockMvc.perform(post("/api/assistente/chat")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(corpo(null, "Oi")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.conversaId").isNotEmpty())
+                .andExpect(jsonPath("$.mensagemId").isNotEmpty())
+                .andExpect(jsonPath("$.resposta").value("Olá! Como posso ajudar?"))
+                .andExpect(jsonPath("$.dataHora").isNotEmpty());
+
+        assertEquals(1, conversaRepository.count());
+        List<Mensagem> mensagens = mensagemRepository.findAll();
+        assertEquals(2, mensagens.size());
+    }
+
+    @Test
+    @DisplayName("Continuar a conversa reaproveita o id e envia o histórico ao modelo")
+    void deveContinuarConversaComContexto() throws Exception {
+        when(modeloLinguagem.responder(anyList(), anyString())).thenReturn("Pix é uma transferência instantânea.");
+        UUID conversaId = conversaIdDa(enviar(null, "O que é Pix?"));
+
+        when(modeloLinguagem.responder(anyList(), anyString())).thenReturn("Sim, com cuidado.");
+        mockMvc.perform(post("/api/assistente/chat")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(corpo(conversaId, "E é seguro?")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.conversaId").value(conversaId.toString()));
+
+        assertEquals(1, conversaRepository.count());
+        verify(modeloLinguagem).responder(List.of(
+                new ModeloLinguagemClient.MensagemHistorico(true, "O que é Pix?"),
+                new ModeloLinguagemClient.MensagemHistorico(false, "Pix é uma transferência instantânea.")
+        ), "E é seguro?");
+    }
+
+    @Test
+    @DisplayName("GET /conversas/{id} traz as mensagens em ordem cronológica, com o tipo de cada uma")
+    void deveConsultarConversaExistente() throws Exception {
+        when(modeloLinguagem.responder(anyList(), anyString())).thenReturn("Resposta 1", "Resposta 2");
+        UUID conversaId = conversaIdDa(enviar(null, "Pergunta 1"));
+        enviar(conversaId, "Pergunta 2");
+
+        mockMvc.perform(get("/api/assistente/conversas/{id}", conversaId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(conversaId.toString()))
+                .andExpect(jsonPath("$.mensagens", hasSize(4)))
+                .andExpect(jsonPath("$.mensagens[*].conteudo",
+                        contains("Pergunta 1", "Resposta 1", "Pergunta 2", "Resposta 2")))
+                .andExpect(jsonPath("$.mensagens[*].tipo",
+                        contains("CLIENTE", "ASSISTENTE", "CLIENTE", "ASSISTENTE")));
+    }
+
+    @Test
+    @DisplayName("GET /conversas lista todas as conversas, a mais recente primeiro")
+    void deveListarConversas() throws Exception {
+        when(modeloLinguagem.responder(anyList(), anyString())).thenReturn("Ok");
+        UUID primeira = conversaIdDa(enviar(null, "Primeira"));
+        UUID segunda = conversaIdDa(enviar(null, "Segunda"));
+
+        mockMvc.perform(get("/api/assistente/conversas"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(2)))
+                .andExpect(jsonPath("$[0].id").value(segunda.toString()))
+                .andExpect(jsonPath("$[1].id").value(primeira.toString()));
+    }
+
+    @Test
+    @DisplayName("Conversa inexistente: 404 na consulta e no envio, sem chamar o modelo")
+    void deveResponder404ParaConversaInexistente() throws Exception {
+        UUID inexistente = UUID.randomUUID();
+
+        mockMvc.perform(get("/api/assistente/conversas/{id}", inexistente))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.mensagem").value("Conversa não encontrada: " + inexistente));
+
+        mockMvc.perform(post("/api/assistente/chat")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(corpo(inexistente, "Oi")))
+                .andExpect(status().isNotFound());
+
+        verifyNoInteractions(modeloLinguagem);
+        assertEquals(0, mensagemRepository.count());
+    }
+}
