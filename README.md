@@ -73,9 +73,20 @@ Com `ML_CLASSIFICADOR=real`, se a API de ML estiver fora do ar, a criação do P
 
 ### Estrutura
 
-Pacotes por funcionalidade: `com.jumperguard.<modulo>.<camada>`.
-Camadas de cada módulo: `controller`, `service`, `repository`, `dto`, `entity`.
-O módulo `cliente` é o modelo.
+Pacotes por camada, dentro de `com.jumperguard`:
+
+| Pacote | O que tem |
+|---|---|
+| `controller` | rotas da API (`ClienteController`, `ContaController`, `DepositoController`, `PixController`, `AssistenteController`) |
+| `service` | regras de negócio, incluindo a classificação de risco do Pix |
+| `repository` | acesso ao banco com Spring Data JPA |
+| `model` | entidades JPA e enums |
+| `dto` | objetos de entrada e saída da API |
+| `mapper` | conversão entre entidades e DTOs |
+| `client` | integrações externas: API de ML (`MlClient`) e Groq (`GroqModeloLinguagemClient`) |
+| `exception` | exceções e `GlobalExceptionHandler`, que padroniza as respostas de erro |
+| `config` | configurações de segurança e do cliente HTTP |
+| `generator` | geração do número da conta |
 
 ### Assistente virtual (Jumper)
 
@@ -104,18 +115,3 @@ Sem a chave, a aplicação sobe normalmente e o chat responde 502 com uma mensag
 | POST | `/api/assistente/chat` | Envia mensagem (`conversaId` opcional para continuar a conversa) |
 | GET | `/api/assistente/conversas` | Lista as conversas |
 | GET | `/api/assistente/conversas/{id}` | Mostra a conversa com as mensagens |
-
-### Módulos (pacotes)
-
-Cada módulo é criado no card correspondente, usando exatamente estes nomes:
-
-| Pacote | Card |
-|---|---|
-| cliente | Cadastro de Clientes |
-| conta | Contas Digitais Simuladas |
-| deposito | Depósitos Simulados |
-| pix | Transferências Pix |
-| movimentacao | Histórico e Extrato |
-| assistente | Assistente de IA |
-| common/exception | Tratamento global de erros |
-| config | Configurações (CORS, Swagger) |
