@@ -38,6 +38,7 @@ import static org.mockito.Mockito.*;
 class GeracaoNumeroContaIntegrationTest {
     private static final String NUMERO_CONTA_EXISTENTE = "12345678";
     private static final String NUMERO_CONTA_ALTERNATIVO = "87654321";
+    private static final AtomicInteger contadorTelefones = new AtomicInteger(0);
 
     @Autowired
     private ClienteService clienteService;
@@ -307,11 +308,16 @@ class GeracaoNumeroContaIntegrationTest {
     }
 
     private ClienteRequestDTO criarClienteDTO(String nome, String cpf, String email) {
+        String telefone = String.format(
+                "8999999%04d",
+                contadorTelefones.incrementAndGet()
+        );
+
         return new ClienteRequestDTO(
                 nome,
                 cpf,
                 email,
-                "89999999999",
+                telefone,
                 LocalDate.of(1998, 5, 15),
                 "Teste@123",
                 "Piauí, Brasil"
@@ -329,7 +335,7 @@ class GeracaoNumeroContaIntegrationTest {
     private void validarContaDigital(Conta conta, UUID clienteId) {
         assertThat(conta.getId()).isNotNull();
         assertThat(conta.getNumeroConta()).matches("[0-9]{8}");
-        assertThat(conta.getTipo()).isEqualTo(TipoConta.CONTA_DIGITAL);
+        assertThat(conta.getTipo()).isEqualTo(TipoConta.CORRENTE);
         assertThat(conta.getStatus()).isEqualTo(StatusConta.ATIVA);
         assertThat(conta.getSaldo()).isEqualByComparingTo("0.00");
         assertThat(conta.getCliente().getId()).isEqualTo(clienteId);

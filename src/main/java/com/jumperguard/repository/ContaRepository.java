@@ -21,28 +21,31 @@ public interface ContaRepository extends JpaRepository<Conta, UUID> {
     @Query("SELECT c FROM Conta c WHERE c.id = :id")
     Optional<Conta> findByIdForUpdate(@Param("id") UUID id);
 
+
     @Modifying(flushAutomatically = true)
     @Query(value = """
-            INSERT INTO contas (
-                id,
-                numero_conta,
-                tipo,
-                status,
-                saldo,
-                cliente_id,
-                data_criacao
-            )
-            VALUES (
-                :id,
-                :numeroConta,
-                :tipo,
-                :status,
-                :saldo,
-                :clienteId,
-                :dataCriacao
-            )
-            ON CONFLICT (numero_conta) DO NOTHING
-            """, nativeQuery = true)
+        INSERT INTO contas (
+            id,
+            numero_conta,
+            tipo,
+            status,
+            saldo,
+            cliente_id,
+            data_criacao,
+            modo_protecao_ativo
+        )
+        VALUES (
+            :id,
+            :numeroConta,
+            :tipo,
+            :status,
+            :saldo,
+            :clienteId,
+            :dataCriacao,
+            FALSE
+        )
+        ON CONFLICT (numero_conta) DO NOTHING
+        """, nativeQuery = true)
     int inserirContaSeNumeroDisponivel(
             @Param("id") UUID id,
             @Param("numeroConta") String numeroConta,
