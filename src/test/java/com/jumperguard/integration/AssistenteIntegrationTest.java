@@ -23,6 +23,8 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
@@ -52,7 +54,8 @@ class AssistenteIntegrationTest {
 
     @Autowired private MockMvc mockMvc;
     @Autowired private ConversaRepository conversaRepository;
-    @Autowired private MensagemRepository mensagemRepository;
+    // Spy: funciona como o repositório real, mas permite simular uma falha do banco.
+    @MockitoSpyBean private MensagemRepository mensagemRepository;
 
     @MockitoBean private ModeloLinguagemClient modeloLinguagem;
 
@@ -262,6 +265,23 @@ class AssistenteIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(corpo(null, "Oi")))
                 .andExpect(status().isGatewayTimeout());
+    }
+
+    @Test
+    @DisplayName("Falha do banco ao salvar a mensagem: 500 genérico, sem detalhes internos e sem chamar o modelo")
+    void deveResponder500QuandoBancoFalhar() throws Exception {
+        doThrow(new DataAccessResourceFailureException("conexão com o banco recusada em 10.0.0.1"))
+                .when(mensagemRepository).save(org.mockito.ArgumentMatchers.any(Mensagem.class));
+
+        mockMvc.perform(post("/api/assistente/chat")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(corpo(null, "Oi")))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.mensagem").value("Ocorreu um erro interno no servidor. Tente novamente mais tarde."))
+                .andExpect(content().string(not(containsString("10.0.0.1"))));
+
+        verifyNoInteractions(modeloLinguagem);
+        assertEquals(0, conversaRepository.count(), "a conversa criada na mesma transação é desfeita");
     }
 
     // ===== Limites de atuação =====
