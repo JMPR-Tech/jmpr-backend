@@ -1,0 +1,9 @@
+# Não envia para a imagem: builds locais, IDE, git e arquivos com senhas
+target/
+.git/
+.idea/
+.vscode/
+*.iml
+.env
+src/main/resources/application-local.properties
+src/main/resources/application-local.yml
