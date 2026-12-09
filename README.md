@@ -70,6 +70,15 @@ Cada módulo é criado no card correspondente, usando exatamente estes nomes:
 
 O backend roda no Render a partir do `Dockerfile`, com o perfil `prod`. O banco é PostgreSQL no Neon.
 
+**Endereços em produção:**
+
+| Serviço | URL |
+|---|---|
+| Swagger do backend | https://jumperguard-backend.onrender.com/swagger-ui/index.html |
+| Health do backend | https://jumperguard-backend.onrender.com/actuator/health |
+| Swagger da API de ML | https://jumperguard-ml.onrender.com/docs |
+| Front | https://jmpr-frontend.vercel.app |
+
 **Variáveis de ambiente no Render** (Environment do serviço):
 
 | Variável | Exemplo | Observação |
