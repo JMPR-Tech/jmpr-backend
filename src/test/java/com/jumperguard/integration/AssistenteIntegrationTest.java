@@ -212,4 +212,41 @@ class AssistenteIntegrationTest {
         mockMvc.perform(get("/api/assistente/conversas/{id}", "nao-e-um-uuid"))
                 .andExpect(status().isBadRequest());
     }
+
+    // ===== Falhas do provedor =====
+
+    @Test
+    @DisplayName("Groq indisponível: 502 e a mensagem do cliente continua no histórico")
+    void deveResponder502EManterMensagemDoCliente() throws Exception {
+        when(modeloLinguagem.responder(anyList(), anyString())).thenReturn("Primeira resposta");
+        UUID conversaId = conversaIdDa(enviar(null, "Primeira pergunta"));
+
+        when(modeloLinguagem.responder(anyList(), anyString()))
+                .thenThrow(new AssistenteIndisponivelException(
+                        "O assistente está indisponível no momento. Tente novamente em instantes.", false, null));
+
+        mockMvc.perform(post("/api/assistente/chat")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(corpo(conversaId, "Segunda pergunta")))
+                .andExpect(status().isBadGateway())
+                .andExpect(jsonPath("$.mensagem").value(containsString("indisponível")));
+
+        List<Mensagem> mensagens = mensagemRepository.findByConversaIdOrderByDataHoraAsc(conversaId);
+        assertEquals(3, mensagens.size(), "as mensagens anteriores e a nova pergunta continuam salvas");
+        assertEquals("Segunda pergunta", mensagens.get(2).getConteudo());
+        assertEquals(TipoMensagem.CLIENTE, mensagens.get(2).getTipo());
+    }
+
+    @Test
+    @DisplayName("Timeout do Groq: 504")
+    void deveResponder504EmTimeout() throws Exception {
+        when(modeloLinguagem.responder(anyList(), anyString()))
+                .thenThrow(new AssistenteIndisponivelException(
+                        "O assistente demorou para responder. Tente novamente em instantes.", true, null));
+
+        mockMvc.perform(post("/api/assistente/chat")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(corpo(null, "Oi")))
+                .andExpect(status().isGatewayTimeout());
+    }
 }
