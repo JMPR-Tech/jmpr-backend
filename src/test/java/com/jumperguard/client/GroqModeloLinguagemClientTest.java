@@ -113,6 +113,45 @@ class GroqModeloLinguagemClientTest {
         assertEquals("É uma transferência instantânea.", enviadas.get(1).getText());
     }
 
+    // ===== Falhas do provedor =====
+
+    @ParameterizedTest(name = "resposta = \"{0}\"")
+    @NullAndEmptySource
+    @ValueSource(strings = {"   "})
+    @DisplayName("Resposta vazia do modelo: responde 502")
+    void deveRejeitarRespostaVazia(String conteudo) {
+        groqResponde(conteudo);
+
+        AssistenteIndisponivelException ex = assertThrows(AssistenteIndisponivelException.class,
+                () -> cliente(CHAVE_TESTE).responder(List.of(), "Oi"));
+
+        assertFalse(ex.isTempoEsgotado());
+    }
+
+    @Test
+    @DisplayName("Erro do Groq (ex.: 401 chave inválida): responde 502, sem expor detalhes")
+    void deveTratarFalhaDeComunicacao() {
+        groqFalha(new RuntimeException("401: Invalid API Key"));
+
+        AssistenteIndisponivelException ex = assertThrows(AssistenteIndisponivelException.class,
+                () -> cliente(CHAVE_TESTE).responder(List.of(), "Oi"));
+
+        assertFalse(ex.isTempoEsgotado());
+        assertFalse(ex.getMessage().contains("Invalid API Key"));
+        assertNotNull(ex.getCause());
+    }
+
+    @Test
+    @DisplayName("Timeout na chamada ao Groq: responde 504")
+    void deveTratarTimeout() {
+        groqFalha(new RuntimeException("I/O error", new SocketTimeoutException("Read timed out")));
+
+        AssistenteIndisponivelException ex = assertThrows(AssistenteIndisponivelException.class,
+                () -> cliente(CHAVE_TESTE).responder(List.of(), "Oi"));
+
+        assertTrue(ex.isTempoEsgotado());
+    }
+
     // ===== Comportamento do prompt =====
 
     @Test
