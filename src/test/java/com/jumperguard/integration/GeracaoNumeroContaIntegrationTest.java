@@ -335,7 +335,7 @@ class GeracaoNumeroContaIntegrationTest {
     private void validarContaDigital(Conta conta, UUID clienteId) {
         assertThat(conta.getId()).isNotNull();
         assertThat(conta.getNumeroConta()).matches("[0-9]{8}");
-        assertThat(conta.getTipo()).isEqualTo(TipoConta.CONTA_DIGITAL);
+        assertThat(conta.getTipo()).isEqualTo(TipoConta.CORRENTE);
         assertThat(conta.getStatus()).isEqualTo(StatusConta.ATIVA);
         assertThat(conta.getSaldo()).isEqualByComparingTo("0.00");
         assertThat(conta.getCliente().getId()).isEqualTo(clienteId);

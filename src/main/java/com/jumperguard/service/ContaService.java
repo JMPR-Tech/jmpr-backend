@@ -84,7 +84,7 @@ public class ContaService {
                     contaRepository.inserirContaSeNumeroDisponivel(
                             contaId,
                             numeroConta,
-                            TipoConta.CONTA_DIGITAL.name(),
+                            TipoConta.CORRENTE.name(),
                             StatusConta.ATIVA.name(),
                             saldoInicial,
                             cliente.getId(),

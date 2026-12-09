@@ -225,4 +225,20 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.NOT_FOUND).body(corpo);
     }
 
+    @ExceptionHandler(MlIntegracaoException.class)
+    public ResponseEntity<ErrorResponse> handleMlIntegracao(
+            MlIntegracaoException ex
+    ) {
+        logger.error("Falha na integração com a API de Machine Learning.", ex);
+
+        ErrorResponse corpo = new ErrorResponse(
+                "Não foi possível realizar a análise de risco. Tente novamente mais tarde.",
+                LocalDateTime.now()
+        );
+
+        return ResponseEntity
+                .status(HttpStatus.SERVICE_UNAVAILABLE)
+                .body(corpo);
+    }
+
 }

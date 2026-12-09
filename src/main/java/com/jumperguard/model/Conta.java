@@ -26,7 +26,7 @@ public class Conta {
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
-    private TipoConta tipo = TipoConta.CONTA_DIGITAL;
+    private TipoConta tipo = TipoConta.CORRENTE;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
@@ -138,5 +138,12 @@ public class Conta {
 
     public void setHorarioProtecaoFim(LocalTime horarioProtecaoFim) {
         this.horarioProtecaoFim = horarioProtecaoFim;
+    }
+
+    @PrePersist
+    protected void prePersist() {
+        if (dataCriacao == null) {
+            dataCriacao = LocalDateTime.now();
+        }
     }
 }
