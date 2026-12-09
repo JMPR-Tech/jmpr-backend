@@ -213,10 +213,7 @@ public class ContaService {
             ConfiguracaoSegurancaRequestDTO request
     ) {
 
-        Conta conta = contaRepository.findById(contaId)
-                .orElseThrow(() ->
-                        new ContaNaoEncontradaException("Conta não encontrada.")
-                );
+        Conta conta = buscarContaParaMovimentacao(contaId);
 
         conta.setModoProtecaoAtivo(request.modoProtecaoAtivo());
         conta.setHorarioProtecaoInicio(request.horarioProtecaoInicio());
@@ -231,6 +228,4 @@ public class ContaService {
                 contaAtualizada.getHorarioProtecaoFim()
         );
     }
-
-
 }
