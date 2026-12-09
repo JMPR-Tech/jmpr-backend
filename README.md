@@ -2,6 +2,10 @@
 
 API do Jumper Guard em Java 21 + Spring Boot 4.
 
+O Jumper Guard é uma conta digital simulada que protege os clientes contra golpes no Pix. Cada Pix enviado passa por uma análise de risco feita por um modelo de Machine Learning (repositório `jmpr-ml`). Quando o risco é alto, a **Pausa Preventiva** segura a transferência antes do envio: o dinheiro continua na conta e o cliente revisa com calma se confirma ou cancela. O cliente também pode ligar um modo de proteção por horário, e conta com um assistente virtual (IA) que tira dúvidas sobre Pix e golpes, sem nunca executar operações.
+
+Este repositório é o backend: cadastro de clientes, contas, depósitos, Pix com análise de risco e o assistente.
+
 #### Como rodar
 
 Requisito: JDK 21.
