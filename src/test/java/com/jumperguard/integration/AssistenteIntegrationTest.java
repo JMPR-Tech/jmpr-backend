@@ -213,6 +213,20 @@ class AssistenteIntegrationTest {
                 .andExpect(status().isBadRequest());
     }
 
+    @Test
+    @DisplayName("conversaId em formato inválido no corpo do POST /chat: 400 e nada é gravado")
+    void deveRejeitarConversaIdInvalidoNoCorpo() throws Exception {
+        mockMvc.perform(post("/api/assistente/chat")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"conversaId\": \"nao-e-um-uuid\", \"mensagem\": \"Oi\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.mensagem").value("Corpo da requisição inválido ou mal formatado."));
+
+        verifyNoInteractions(modeloLinguagem);
+        assertEquals(0, conversaRepository.count());
+        assertEquals(0, mensagemRepository.count());
+    }
+
     // ===== Falhas do provedor =====
 
     @Test
