@@ -7,6 +7,7 @@ import com.jumperguard.dto.PixVerificacaoRequestDTO;
 import com.jumperguard.service.PixService;
 
 import jakarta.validation.Valid;
+import java.util.List;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -50,6 +51,25 @@ public class PixController {
             @Valid @RequestBody PixVerificacaoRequestDTO request
     ) {
         PixResponseDTO resposta = pixService.verificarPix(id, request);
+        return ResponseEntity.ok(resposta);
+    }
+
+    @GetMapping("/conta/{contaId}/avisos-horario")
+    public ResponseEntity<List<PixResponseDTO>> buscarAvisosHorarioProtecao(
+            @PathVariable UUID contaId
+    ) {
+        List<PixResponseDTO> avisos =
+                pixService.buscarAvisosHorarioProtecao(contaId);
+
+        return ResponseEntity.ok(avisos);
+    }
+
+    @PutMapping("/{id}/cancelar")
+    public ResponseEntity<PixResponseDTO> cancelarPix(
+            @PathVariable UUID id
+    ) {
+        PixResponseDTO resposta = pixService.cancelarPix(id);
+
         return ResponseEntity.ok(resposta);
     }
 }

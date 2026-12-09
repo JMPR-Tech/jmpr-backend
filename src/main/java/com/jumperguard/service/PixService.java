@@ -4,8 +4,7 @@ package com.jumperguard.service;
 import com.jumperguard.dto.MlRequestDTO;
 import com.jumperguard.dto.PixRequestDTO;
 import com.jumperguard.dto.PixVerificacaoRequestDTO;
-import com.jumperguard.exception.PixEstadoInvalidoException;
-import com.jumperguard.exception.PixNaoEncontradoException;
+import com.jumperguard.exception.*;
 import com.jumperguard.mapper.PixMapper;
 
 import com.jumperguard.model.*;
@@ -25,6 +24,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.List;
 
 @Service
 public class PixService {
@@ -63,7 +63,7 @@ public class PixService {
         };
 
         return destinatario.orElseThrow(() ->
-                new IllegalArgumentException(
+                new ClienteNaoEncontradoException(
                         "Destinatário não encontrado para a chave Pix informada."
                 )
         );
@@ -72,7 +72,7 @@ public class PixService {
     private Conta buscarContaDestinatario(Cliente destinatario) {
         return contaRepository.findByClienteId(destinatario.getId())
                 .orElseThrow(() ->
-                        new IllegalArgumentException(
+                        new ContaNaoEncontradaException(
                                 "O destinatário não possui uma conta cadastrada."
                         )
                 );
@@ -81,7 +81,7 @@ public class PixService {
 
     private void validarContaAtiva(Conta conta) {
         if (conta.getStatus() != StatusConta.ATIVA) {
-            throw new IllegalArgumentException(
+            throw new ContaInativaException(
                     "A conta " + conta.getId() + " não está ativa."
             );
         }
@@ -93,7 +93,7 @@ public class PixService {
             Conta contaDestino
     ) {
         if (contaOrigem.getId().equals(contaDestino.getId())) {
-            throw new IllegalArgumentException(
+            throw new PixParaPropriaContaException(
                     "Não é permitido realizar um Pix para a própria conta."
             );
         }
@@ -105,7 +105,7 @@ public class PixService {
             BigDecimal valor
     ) {
         if (contaOrigem.getSaldo().compareTo(valor) < 0) {
-            throw new IllegalArgumentException(
+            throw new SaldoInsuficienteException(
                     "Saldo insuficiente para realizar o Pix."
             );
         }
@@ -113,15 +113,27 @@ public class PixService {
 
     private void validarValor(BigDecimal valor) {
         if (valor == null || valor.compareTo(BigDecimal.ZERO) <= 0) {
-            throw new IllegalArgumentException(
+            throw new ValorMovimentacaoInvalidoException(
                     "O valor do Pix deve ser maior que zero."
+            );
+        }
+
+        if (valor.scale() > 2) {
+            throw new ValorMovimentacaoInvalidoException(
+                    "O valor do Pix deve ter no máximo duas casas decimais."
+            );
+        }
+
+        if (valor.compareTo(new BigDecimal("99999999999999999.99")) > 0) {
+            throw new ValorMovimentacaoInvalidoException(
+                    "O valor do Pix ultrapassa o limite permitido."
             );
         }
     }
 
     private String normalizarChavePix(String chavePix) {
         if (chavePix == null || chavePix.isBlank()) {
-            throw new IllegalArgumentException(
+            throw new PixRequisicaoInvalidaException(
                     "A chave Pix deve ser informada."
             );
         }
@@ -131,7 +143,7 @@ public class PixService {
 
     private void validarTipoChavePix(TipoChavePix tipoChavePix) {
         if (tipoChavePix == null) {
-            throw new IllegalArgumentException(
+            throw new PixRequisicaoInvalidaException(
                     "O tipo da chave Pix deve ser informado."
             );
         }
@@ -139,7 +151,7 @@ public class PixService {
 
     private void validarSolicitacaoPix(PixRequestDTO dto) {
         if (dto == null) {
-            throw new IllegalArgumentException(
+            throw new PixRequisicaoInvalidaException(
                     "Os dados da solicitação Pix devem ser informados."
             );
         }
@@ -164,7 +176,7 @@ public class PixService {
     private Conta buscarContaOrigem(UUID contaOrigemId) {
         return contaRepository.findById(contaOrigemId)
                 .orElseThrow(() ->
-                        new IllegalArgumentException(
+                        new ContaNaoEncontradaException(
                                 "Conta de origem não encontrada."
                         )
                 );
@@ -213,7 +225,7 @@ public class PixService {
         transacao.setClassificacaoRisco(classificacao);
 
         boolean avisoHorarioProtecao =
-                verificarAvisoHorarioProtecao(contaOrigem);
+                verificarAvisoHorarioProtecao(contaOrigem, agora);
 
         transacao.setAvisoHorarioProtecao(avisoHorarioProtecao);
 
@@ -242,7 +254,7 @@ public class PixService {
                 int indiceArroba = chaveNormalizada.indexOf("@");
 
                 if (indiceArroba <= 0) {
-                    throw new IllegalArgumentException("E-mail inválido.");
+                    throw new PixRequisicaoInvalidaException("E-mail inválido.");
                 }
 
                 yield chaveNormalizada.charAt(0)
@@ -258,7 +270,7 @@ public class PixService {
     @Transactional
     public PixResponseDTO confirmarPix(UUID id) {
 
-        TransacaoPix transacao = transacaoPixRepository.findById(id)
+        TransacaoPix transacao = transacaoPixRepository.buscarPorIdComBloqueio(id)
                 .orElseThrow(() ->
                         new PixNaoEncontradoException("Transação Pix não encontrada.")
                 );
@@ -289,11 +301,35 @@ public class PixService {
     }
 
     @Transactional
+    public PixResponseDTO cancelarPix(UUID id) {
+
+        TransacaoPix transacao = transacaoPixRepository.buscarPorIdComBloqueio(id)
+                .orElseThrow(() ->
+                        new PixNaoEncontradoException("Transação Pix não encontrada.")
+                );
+
+        if (transacao.getStatus() != StatusPix.AGUARDANDO_CONFIRMACAO
+                && transacao.getStatus() != StatusPix.AGUARDANDO_VERIFICACAO) {
+
+            throw new PixEstadoInvalidoException(
+                    "Somente Pix aguardando confirmação ou verificação podem ser cancelados."
+            );
+        }
+
+        transacao.setStatus(StatusPix.CANCELADA);
+
+        TransacaoPix transacaoAtualizada =
+                transacaoPixRepository.save(transacao);
+
+        return pixMapper.toResponseDTO(transacaoAtualizada);
+    }
+
+    @Transactional
     public PixResponseDTO verificarPix(
             UUID id,
             PixVerificacaoRequestDTO request
     ) {
-        TransacaoPix transacao = transacaoPixRepository.findById(id)
+        TransacaoPix transacao = transacaoPixRepository.buscarPorIdComBloqueio(id)
                 .orElseThrow(() ->
                         new PixNaoEncontradoException("Transação Pix não encontrada.")
                 );
@@ -318,15 +354,23 @@ public class PixService {
         return pixMapper.toResponseDTO(transacaoAtualizada);
     }
 
-    private boolean verificarAvisoHorarioProtecao(Conta conta) {
+    private boolean verificarAvisoHorarioProtecao(
+            Conta conta,
+            LocalDateTime dataHora
+    ) {
 
         if (!conta.isModoProtecaoAtivo()) {
             return false;
         }
 
-        LocalTime agora = LocalTime.now();
         LocalTime inicio = conta.getHorarioProtecaoInicio();
         LocalTime fim = conta.getHorarioProtecaoFim();
+
+        if (inicio == null || fim == null || inicio.equals(fim)) {
+            return false;
+        }
+
+        LocalTime agora = dataHora.toLocalTime();
 
         boolean dentroDoHorarioPermitido;
 
@@ -404,7 +448,13 @@ public class PixService {
         );
     }
 
-
-
+    @Transactional(readOnly = true)
+    public List<PixResponseDTO> buscarAvisosHorarioProtecao(UUID contaId) {
+        return transacaoPixRepository
+                .buscarAvisosHorarioProtecao(contaId)
+                .stream()
+                .map(pixMapper::toResponseDTO)
+                .toList();
+    }
 
 }
