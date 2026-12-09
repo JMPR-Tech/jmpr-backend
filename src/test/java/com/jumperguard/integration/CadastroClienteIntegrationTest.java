@@ -130,7 +130,7 @@ class CadastroClienteIntegrationTest {
 
         assertThat(conta.getId()).isNotNull();
         assertThat(conta.getNumeroConta()).isNotBlank().matches("\\d{8}");
-        assertThat(conta.getTipo()).isEqualTo(TipoConta.CONTA_DIGITAL);
+        assertThat(conta.getTipo()).isEqualTo(TipoConta.CORRENTE);
         assertThat(conta.getStatus()).isEqualTo(StatusConta.ATIVA);
         assertThat(conta.getSaldo()).isEqualByComparingTo(new BigDecimal("0.00"));
         assertThat(conta.getCliente().getId()).isEqualTo(cliente.getId());
