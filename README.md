@@ -8,18 +8,38 @@ Este repositório é o backend: cadastro de clientes, contas, depósitos, Pix co
 
 #### Como rodar
 
-Requisito: JDK 21.
+**Requisitos:** JDK 21 e PostgreSQL 16. O jeito mais simples de ter o PostgreSQL é pelo Docker. Não precisa instalar o Maven: o projeto usa o `mvnw`.
 
-```
-./mvnw spring-boot:run        # Linux/Mac
-.\mvnw.cmd spring-boot:run    # Windows
-```
+**1. Subir o banco** (só na primeira vez; depois, `docker start jumperguard-db`):
 
-- Health: http://localhost:8080/actuator/health
+    docker run --name jumperguard-db -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=jumperguard -p 5432:5432 -d postgres:16
+
+Sem Docker: num PostgreSQL instalado na máquina, crie um banco chamado `jumperguard`. As tabelas são criadas pela aplicação ao subir.
+
+**2. Conferir as variáveis do banco.** Se o banco foi criado com o comando acima, não precisa configurar nada: os valores padrão já funcionam. Caso contrário, defina:
+
+| Variável | Padrão | Para que serve |
+|---|---|---|
+| `DB_URL` | `jdbc:postgresql://localhost:5432/jumperguard` | endereço do banco |
+| `DB_USERNAME` | `postgres` | usuário do banco |
+| `DB_PASSWORD` | `postgres` | senha do banco |
+
+**3. Subir a API:**
+
+    ./mvnw spring-boot:run        # Linux/Mac
+    .\mvnw.cmd spring-boot:run    # Windows
+
+**4. Conferir:**
+
+- Health: http://localhost:8080/actuator/health (deve mostrar `"status":"UP"`)
 - Swagger: http://localhost:8080/swagger-ui.html
 
-Se a porta 8080 estiver ocupada:
-`./mvnw spring-boot:run -Dspring-boot.run.arguments=--server.port=8081`
+Se a porta 8080 estiver ocupada, suba em outra porta. No PowerShell, as aspas são obrigatórias:
+
+    ./mvnw spring-boot:run -Dspring-boot.run.arguments=--server.port=8081          # Linux/Mac
+    .\mvnw.cmd spring-boot:run "-Dspring-boot.run.arguments=--server.port=8081"    # Windows
+
+Se aparecer `Connection to localhost:5432 refused`, o banco não está rodando: volte ao passo 1.
 
 ### Estrutura
 
