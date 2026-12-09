@@ -41,6 +41,21 @@ Se a porta 8080 estiver ocupada, suba em outra porta. No PowerShell, as aspas s�
 
 Se aparecer `Connection to localhost:5432 refused`, o banco não está rodando: volte ao passo 1.
 
+#### Testes
+
+Os testes usam um banco separado, `jumperguard_test`, no mesmo PostgreSQL (porta 5432). As tabelas são recriadas a cada execução.
+
+Criar o banco de testes (só na primeira vez):
+
+    docker exec jumperguard-db psql -U postgres -c "CREATE DATABASE jumperguard_test;"
+
+Rodar (a senha do banco precisa estar em `DB_PASSWORD`):
+
+    DB_PASSWORD=postgres ./mvnw test                    # Linux/Mac
+    $env:DB_PASSWORD="postgres"; .\mvnw.cmd test         # Windows (PowerShell)
+
+Os testes não precisam da chave do Groq nem de internet.
+
 ### Estrutura
 
 Pacotes por funcionalidade: `com.jumperguard.<modulo>.<camada>`.
