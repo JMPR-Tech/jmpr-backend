@@ -49,8 +49,8 @@ O backend roda no Render a partir do `Dockerfile`, com o perfil `prod`. O banco 
 | `DB_URL` | `jdbc:postgresql://ep-xxxx.sa-east-1.aws.neon.tech/neondb?sslmode=require` | começa com `jdbc:`, sem usuário e senha, com `sslmode=require` |
 | `DB_USERNAME` | `neondb_owner` | usuário do Neon |
 | `DB_PASSWORD` | — | senha do Neon (nunca no GitHub) |
-| `CORS_ALLOWED_ORIGINS` | `https://jmpr-frontend.vercel.app,https://*.vercel.app` | endereços do front, separados por vírgula |
-| `GROQ_API_KEY` | — | só quando o módulo do assistente estiver na branch publicada |
+| `CORS_ALLOWED_ORIGINS` | `https://jmpr-frontend.vercel.app` | só o domínio oficial do front; se tiver mais de um, separar por vírgula. Não usar `https://*.vercel.app`, que libera qualquer projeto da Vercel |
+| `GROQ_API_KEY` | — | chave do Groq para o assistente (nunca no GitHub); sem ela, o chat responde 502 |
 
 **Configuração do serviço no Render:**
 1. New → Web Service → conectar o repositório `jmpr-backend`.
