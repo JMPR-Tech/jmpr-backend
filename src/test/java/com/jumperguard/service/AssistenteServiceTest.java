@@ -261,4 +261,70 @@ class AssistenteServiceTest {
 
         assertTrue(conversa.getDataAtualizacao().isAfter(antes));
     }
+
+    // ===== Falhas do provedor =====
+
+    @Test
+    @DisplayName("Falha no Groq: a mensagem do cliente continua salva e nenhuma resposta é gravada")
+    void naoDeveGravarRespostaQuandoGroqFalhar() {
+        when(conversaRepository.findById(conversaId)).thenReturn(Optional.of(conversa));
+        when(mensagemRepository.findByConversaIdOrderByDataHoraDesc(eq(conversaId), any(Pageable.class)))
+                .thenReturn(List.of());
+        when(modeloLinguagem.responder(anyList(), anyString()))
+                .thenThrow(new AssistenteIndisponivelException("indisponível", false, null));
+
+        assertThrows(AssistenteIndisponivelException.class,
+                () -> assistenteService.enviarMensagem(new ChatRequestDTO(conversaId, "Oi")));
+
+        ArgumentCaptor<Mensagem> captor = ArgumentCaptor.forClass(Mensagem.class);
+        verify(mensagemRepository, times(1)).save(captor.capture());
+        assertEquals(TipoMensagem.CLIENTE, captor.getValue().getTipo());
+        verify(mensagemRepository, never()).delete(any());
+    }
+
+    @Test
+    @DisplayName("Timeout no Groq: a exceção chega ao controller marcada como tempo esgotado")
+    void devePropagarTimeoutDoGroq() {
+        when(conversaRepository.findById(conversaId)).thenReturn(Optional.of(conversa));
+        when(mensagemRepository.findByConversaIdOrderByDataHoraDesc(eq(conversaId), any(Pageable.class)))
+                .thenReturn(List.of());
+        when(modeloLinguagem.responder(anyList(), anyString()))
+                .thenThrow(new AssistenteIndisponivelException("demorou", true, null));
+
+        AssistenteIndisponivelException ex = assertThrows(AssistenteIndisponivelException.class,
+                () -> assistenteService.enviarMensagem(new ChatRequestDTO(conversaId, "Oi")));
+
+        assertTrue(ex.isTempoEsgotado());
+    }
+
+    @Test
+    @DisplayName("Falha ao salvar a mensagem do cliente: o modelo não é chamado")
+    void naoDeveChamarModeloQuandoPersistenciaFalhar() {
+        when(conversaRepository.findById(conversaId)).thenReturn(Optional.of(conversa));
+        when(mensagemRepository.findByConversaIdOrderByDataHoraDesc(eq(conversaId), any(Pageable.class)))
+                .thenReturn(List.of());
+        when(mensagemRepository.save(any(Mensagem.class)))
+                .thenThrow(new DataAccessResourceFailureException("banco fora do ar"));
+
+        assertThrows(DataAccessResourceFailureException.class,
+                () -> assistenteService.enviarMensagem(new ChatRequestDTO(conversaId, "Oi")));
+
+        verifyNoInteractions(modeloLinguagem);
+    }
+
+    @Test
+    @DisplayName("Abre uma transação curta antes e outra depois da chamada ao modelo")
+    void naoDeveManterTransacaoAbertaDuranteChamadaAoModelo() {
+        when(conversaRepository.findById(conversaId)).thenReturn(Optional.of(conversa));
+        when(mensagemRepository.findByConversaIdOrderByDataHoraDesc(eq(conversaId), any(Pageable.class)))
+                .thenReturn(List.of());
+        when(modeloLinguagem.responder(anyList(), anyString())).thenReturn("Ok");
+
+        assistenteService.enviarMensagem(new ChatRequestDTO(conversaId, "Oi"));
+
+        var ordem = inOrder(transactionTemplate, modeloLinguagem);
+        ordem.verify(transactionTemplate).execute(any());
+        ordem.verify(modeloLinguagem).responder(anyList(), anyString());
+        ordem.verify(transactionTemplate).execute(any());
+    }
 }
