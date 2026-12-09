@@ -17,7 +17,7 @@ public record ConfiguracaoSegurancaRequestDTO(
 
 ) {
 
-    @AssertTrue(message = "Informe o horário de início e fim quando a proteção estiver ativa.")
+    @AssertTrue(message = "Informe horários de início e fim diferentes quando a proteção estiver ativa.")
     public boolean isHorarioValido() {
 
         if (Boolean.TRUE.equals(modoProtecaoAtivo)) {
