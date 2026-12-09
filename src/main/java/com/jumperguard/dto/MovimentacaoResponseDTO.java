@@ -14,5 +14,6 @@ public record MovimentacaoResponseDTO(
         NaturezaMovimentacao natureza,
         String descricao,
         BigDecimal valor,
-        LocalDateTime dataHora
+        LocalDateTime dataHora,
+        UUID transacaoPixId
 ) {}

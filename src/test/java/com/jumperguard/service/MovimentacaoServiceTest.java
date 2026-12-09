@@ -7,6 +7,8 @@ import com.jumperguard.exception.PeriodoConsultaInvalidoException;
 import com.jumperguard.exception.ValorMovimentacaoInvalidoException;
 import com.jumperguard.mapper.MovimentacaoMapper;
 import com.jumperguard.model.Conta;
+import com.jumperguard.model.StatusPix;
+import com.jumperguard.model.TransacaoPix;
 import com.jumperguard.model.Movimentacao;
 import com.jumperguard.model.NaturezaMovimentacao;
 import com.jumperguard.model.TipoMovimentacao;
@@ -88,7 +90,8 @@ class MovimentacaoServiceTest {
                 NaturezaMovimentacao.ENTRADA,
                 "Depósito de teste",
                 new BigDecimal("100.00"),
-                dataHora
+                dataHora,
+                null
         );
     }
 
@@ -299,7 +302,7 @@ class MovimentacaoServiceTest {
     }
 
     @ParameterizedTest
-    @EnumSource(TipoMovimentacao.class)
+    @EnumSource(value = TipoMovimentacao.class, names = {"DEPOSITO"})
     void deveRegistrarMovimentacaoComNaturezaCorreta(TipoMovimentacao tipo) {
         when(contaRepository.findById(contaId))
                 .thenReturn(Optional.of(conta));
@@ -327,7 +330,8 @@ class MovimentacaoServiceTest {
                 () -> assertEquals(naturezaEsperada, registrada.getNatureza()),
                 () -> assertEquals(new BigDecimal("100.00"), registrada.getValor()),
                 () -> assertEquals(dataHora, registrada.getDataHora()),
-                () -> assertEquals("Movimentação de teste", registrada.getDescricao())
+                () -> assertEquals("Movimentação de teste", registrada.getDescricao()),
+                () -> assertNull(registrada.getTransacaoPix())
         );
     }
 
@@ -450,5 +454,88 @@ class MovimentacaoServiceTest {
         );
 
         verifyNoInteractions(movimentacaoRepository);
+    }
+
+    private TransacaoPix criarPixConcluido() {
+        Conta destino = new Conta();
+        destino.setId(UUID.randomUUID());
+        TransacaoPix pix = new TransacaoPix();
+        pix.setId(UUID.randomUUID());
+        pix.setContaOrigem(conta);
+        pix.setContaDestino(destino);
+        pix.setStatus(StatusPix.CONCLUIDA);
+        pix.setValor(new BigDecimal("100.00"));
+        pix.setDescricao("Pix de teste");
+        pix.setDataHoraConfirmacao(dataHora);
+        return pix;
+    }
+
+    @Test
+    void deveRegistrarAsDuasMovimentacoesDoPixConcluido() {
+        TransacaoPix pix = criarPixConcluido();
+        Conta destino = pix.getContaDestino();
+        when(contaRepository.findById(contaId)).thenReturn(Optional.of(conta));
+        when(contaRepository.findById(destino.getId())).thenReturn(Optional.of(destino));
+
+        movimentacaoService.registrarPix(pix);
+
+        ArgumentCaptor<Movimentacao> captor = ArgumentCaptor.forClass(Movimentacao.class);
+        verify(movimentacaoRepository, times(2)).save(captor.capture());
+        List<Movimentacao> registros = captor.getAllValues();
+        Movimentacao enviada = registros.get(0);
+        Movimentacao recebida = registros.get(1);
+        assertEquals(conta, enviada.getConta());
+        assertEquals(destino, recebida.getConta());
+        assertEquals(TipoMovimentacao.PIX_ENVIADO, enviada.getTipo());
+        assertEquals(TipoMovimentacao.PIX_RECEBIDO, recebida.getTipo());
+        assertEquals(NaturezaMovimentacao.SAIDA, enviada.getNatureza());
+        assertEquals(NaturezaMovimentacao.ENTRADA, recebida.getNatureza());
+        for (Movimentacao registro : registros) {
+            assertSame(pix, registro.getTransacaoPix());
+            assertEquals(pix.getValor(), registro.getValor());
+            assertEquals(dataHora, registro.getDataHora());
+            assertEquals(pix.getDescricao(), registro.getDescricao());
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = TipoMovimentacao.class, names = {"PIX_ENVIADO", "PIX_RECEBIDO"})
+    void deveRejeitarPixSemVinculo(TipoMovimentacao tipo) {
+        assertThrows(ValorMovimentacaoInvalidoException.class, () ->
+                movimentacaoService.registrar(contaId, tipo, "Pix", new BigDecimal("100.00"), dataHora));
+        verifyNoInteractions(contaRepository, movimentacaoRepository);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = StatusPix.class, names = {"AGUARDANDO_VERIFICACAO", "AGUARDANDO_CONFIRMACAO", "CANCELADA"})
+    void deveRejeitarPixNaoConcluido(StatusPix status) {
+        TransacaoPix pix = criarPixConcluido();
+        pix.setStatus(status);
+        assertThrows(ValorMovimentacaoInvalidoException.class, () -> movimentacaoService.registrarPix(pix));
+        verifyNoInteractions(contaRepository, movimentacaoRepository);
+    }
+
+    @Test
+    void deveRejeitarPixSemIdentificacao() {
+        TransacaoPix pix = criarPixConcluido();
+        pix.setId(null);
+        assertThrows(ValorMovimentacaoInvalidoException.class, () -> movimentacaoService.registrarPix(pix));
+        verifyNoInteractions(contaRepository, movimentacaoRepository);
+    }
+
+    @Test
+    void deveRejeitarPixSemDataDeConfirmacao() {
+        TransacaoPix pix = criarPixConcluido();
+        pix.setDataHoraConfirmacao(null);
+        assertThrows(ValorMovimentacaoInvalidoException.class, () -> movimentacaoService.registrarPix(pix));
+        verifyNoInteractions(contaRepository, movimentacaoRepository);
+    }
+
+    @Test
+    void deveRejeitarPixEntreMesmaConta() {
+        TransacaoPix pix = criarPixConcluido();
+        pix.setContaDestino(conta);
+        assertThrows(ValorMovimentacaoInvalidoException.class, () -> movimentacaoService.registrarPix(pix));
+        verifyNoInteractions(contaRepository, movimentacaoRepository);
     }
 }

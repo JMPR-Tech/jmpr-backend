@@ -5,6 +5,10 @@ import com.jumperguard.dto.ClienteRequestDTO;
 import com.jumperguard.dto.ClienteResponseDTO;
 import com.jumperguard.exception.GlobalExceptionHandler;
 import com.jumperguard.model.Conta;
+import com.jumperguard.model.TransacaoPix;
+import com.jumperguard.model.StatusPix;
+import com.jumperguard.model.ClassificacaoRisco;
+import com.jumperguard.model.TipoChavePix;
 import com.jumperguard.model.TipoMovimentacao;
 import com.jumperguard.repository.ContaRepository;
 import com.jumperguard.repository.MovimentacaoRepository;
@@ -91,69 +95,16 @@ class MovimentacaoIntegrationTest {
                 "extrato.teste.c@example.com"
         );
 
-        registrar(
-                contaA,
-                TipoMovimentacao.DEPOSITO,
-                "Depósito A",
-                "1000.00",
-                LocalDateTime.of(2026, 12, 1, 9, 0)
-        );
-
-        registrar(
-                contaA,
-                TipoMovimentacao.PIX_ENVIADO,
-                "Pix enviado A",
-                "150.00",
-                LocalDateTime.of(2026, 12, 3, 10, 30)
-        );
-
-        registrar(
-                contaA,
-                TipoMovimentacao.PIX_RECEBIDO,
-                "Pix recebido A",
-                "200.00",
-                LocalDateTime.of(2026, 12, 5, 23, 59, 59)
-        );
-
-        registrar(
-                contaA,
-                TipoMovimentacao.PIX_ENVIADO,
-                "Pix enviado A mais recente",
-                "200.00",
-                LocalDateTime.of(2026, 12, 8, 16, 45)
-        );
-
-        registrar(
-                contaB,
-                TipoMovimentacao.DEPOSITO,
-                "Depósito B",
-                "500.00",
-                LocalDateTime.of(2026, 12, 2, 8, 30)
-        );
-
-        registrar(
-                contaB,
-                TipoMovimentacao.PIX_RECEBIDO,
-                "Pix recebido B",
-                "150.00",
-                LocalDateTime.of(2026, 12, 3, 10, 30)
-        );
-
-        registrar(
-                contaB,
-                TipoMovimentacao.PIX_ENVIADO,
-                "Pix enviado B",
-                "200.00",
-                LocalDateTime.of(2026, 12, 5, 23, 59, 59)
-        );
-
-        registrar(
-                contaB,
-                TipoMovimentacao.PIX_RECEBIDO,
-                "Pix recebido B mais recente",
-                "200.00",
-                LocalDateTime.of(2026, 12, 8, 16, 45)
-        );
+        registrar(contaA, TipoMovimentacao.DEPOSITO, "Depósito A", "1000.00",
+                LocalDateTime.of(2026, 12, 1, 9, 0));
+        registrar(contaB, TipoMovimentacao.DEPOSITO, "Depósito B", "500.00",
+                LocalDateTime.of(2026, 12, 2, 8, 30));
+        registrarPix(contaA, contaB, "Pix enviado A", "150.00",
+                LocalDateTime.of(2026, 12, 3, 10, 30));
+        registrarPix(contaB, contaA, "Pix recebido A", "200.00",
+                LocalDateTime.of(2026, 12, 5, 23, 59, 59));
+        registrarPix(contaA, contaB, "Pix enviado A mais recente", "200.00",
+                LocalDateTime.of(2026, 12, 8, 16, 45));
 
         entityManager.flush();
         entityManager.clear();
@@ -195,6 +146,33 @@ class MovimentacaoIntegrationTest {
                 new BigDecimal(valor),
                 dataHora
         );
+    }
+
+    private void registrarPix(UUID origem, UUID destino, String descricao, String valor, LocalDateTime dataHora) {
+        TransacaoPix pix = new TransacaoPix();
+        pix.setContaOrigem(contaRepository.findById(origem).orElseThrow());
+        pix.setContaDestino(contaRepository.findById(destino).orElseThrow());
+        pix.setValor(new BigDecimal(valor));
+        pix.setDescricao(descricao);
+        pix.setStatus(StatusPix.CONCLUIDA);
+        pix.setClassificacaoRisco(ClassificacaoRisco.BAIXO);
+        pix.setTipoChavePix(TipoChavePix.CPF);
+        pix.setChavePixMascarada("***.***.***-**");
+        pix.setDataHoraSolicitacao(dataHora.minusMinutes(1));
+        pix.setDataHoraConfirmacao(dataHora);
+        entityManager.persist(pix);
+        movimentacaoService.registrarPix(pix);
+    }
+
+    @Test
+    void deveConsultarPixComMesmoVinculoNasDuasContas() {
+        var enviada = movimentacaoService.listar(contaA, TipoMovimentacao.PIX_ENVIADO, null, null).get(0);
+        var recebida = movimentacaoService.listar(contaB, TipoMovimentacao.PIX_RECEBIDO, null, null).get(0);
+        org.junit.jupiter.api.Assertions.assertNotNull(enviada.transacaoPixId());
+        org.junit.jupiter.api.Assertions.assertEquals(enviada.transacaoPixId(), recebida.transacaoPixId());
+        org.junit.jupiter.api.Assertions.assertNotEquals(enviada.id(), recebida.id());
+        org.junit.jupiter.api.Assertions.assertEquals(enviada.valor(), recebida.valor());
+        org.junit.jupiter.api.Assertions.assertEquals(enviada.dataHora(), recebida.dataHora());
     }
 
     @Test

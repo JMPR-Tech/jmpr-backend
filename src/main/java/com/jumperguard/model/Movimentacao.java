@@ -7,7 +7,16 @@ import java.time.LocalDateTime;
 import java.util.UUID;
 
 @Entity
-@Table(name = "movimentacoes")
+@Table(
+        name = "movimentacoes",
+        uniqueConstraints = {
+                @UniqueConstraint(
+                        name = "uk_movimentacao_pix_tipo",
+                        columnNames = {"transacao_pix_id", "tipo"}
+                )
+        }
+)
+
 public class Movimentacao {
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
@@ -16,6 +25,10 @@ public class Movimentacao {
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "conta_id", nullable = false)
     private Conta conta;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "transacao_pix_id")
+    private TransacaoPix transacaoPix;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
@@ -44,12 +57,33 @@ public class Movimentacao {
             BigDecimal valor,
             LocalDateTime dataHora
     ) {
+        this(
+                conta,
+                tipo,
+                natureza,
+                descricao,
+                valor,
+                dataHora,
+                null
+        );
+    }
+
+    public Movimentacao(
+            Conta conta,
+            TipoMovimentacao tipo,
+            NaturezaMovimentacao natureza,
+            String descricao,
+            BigDecimal valor,
+            LocalDateTime dataHora,
+            TransacaoPix transacaoPix
+    ) {
         this.conta = conta;
         this.tipo = tipo;
         this.natureza = natureza;
         this.descricao = descricao;
         this.valor = valor;
         this.dataHora = dataHora;
+        this.transacaoPix = transacaoPix;
     }
 
     public UUID getId() {
@@ -58,6 +92,10 @@ public class Movimentacao {
 
     public Conta getConta() {
         return conta;
+    }
+
+    public TransacaoPix getTransacaoPix() {
+        return transacaoPix;
     }
 
     public TipoMovimentacao getTipo() {

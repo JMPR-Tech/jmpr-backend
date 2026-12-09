@@ -14,7 +14,10 @@ public class MovimentacaoMapper {
                 movimentacao.getNatureza(),
                 movimentacao.getDescricao(),
                 movimentacao.getValor(),
-                movimentacao.getDataHora()
+                movimentacao.getDataHora(),
+                movimentacao.getTransacaoPix() != null
+                        ? movimentacao.getTransacaoPix().getId()
+                        : null
         );
     }
 }

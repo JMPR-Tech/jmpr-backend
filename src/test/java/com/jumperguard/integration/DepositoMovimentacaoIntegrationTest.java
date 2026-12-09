@@ -167,6 +167,7 @@ class DepositoMovimentacaoIntegrationTest {
         DepositoResponseDTO depositoPersistido = depositoService.buscarPorId(deposito.id());
 
         assertThat(movimentacao.id()).isNotNull();
+        assertThat(movimentacao.transacaoPixId()).isNull();
         assertThat(movimentacao.contaId()).isEqualTo(depositoPersistido.contaId());
         assertThat(movimentacao.tipo()).isEqualTo(TipoMovimentacao.DEPOSITO);
         assertThat(movimentacao.natureza()).isEqualTo(NaturezaMovimentacao.ENTRADA);
@@ -188,9 +189,11 @@ class DepositoMovimentacaoIntegrationTest {
         assertThat(movimentacoes).hasSize(3);
         assertThat(depositoRepository.findByContaId(contaId)).hasSize(3);
         assertThat(movimentacoes).allSatisfy(movimentacao -> {
-                    assertThat(movimentacao.contaId()).isEqualTo(contaId);
-                    assertThat(movimentacao.tipo()).isEqualTo(TipoMovimentacao.DEPOSITO);
-                    assertThat(movimentacao.natureza()).isEqualTo(NaturezaMovimentacao.ENTRADA);});
+            assertThat(movimentacao.contaId()).isEqualTo(contaId);
+            assertThat(movimentacao.tipo()).isEqualTo(TipoMovimentacao.DEPOSITO);
+            assertThat(movimentacao.natureza()).isEqualTo(NaturezaMovimentacao.ENTRADA);
+            assertThat(movimentacao.transacaoPixId()).isNull();
+        });
 
         BigDecimal totalMovimentacoes = movimentacoes
                 .stream()
