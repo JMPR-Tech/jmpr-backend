@@ -179,4 +179,37 @@ class AssistenteIntegrationTest {
         verifyNoInteractions(modeloLinguagem);
         assertEquals(0, mensagemRepository.count());
     }
+
+    // ===== Validações =====
+
+    @Test
+    @DisplayName("Mensagem só com espaços: 400 e nada é gravado")
+    void deveRejeitarMensagemEmBranco() throws Exception {
+        mockMvc.perform(post("/api/assistente/chat")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(corpo(null, "   ")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.mensagem").value(containsString("A mensagem é obrigatória")));
+
+        verifyNoInteractions(modeloLinguagem);
+        assertEquals(0, conversaRepository.count());
+    }
+
+    @Test
+    @DisplayName("Mensagem acima de 1000 caracteres: 400")
+    void deveRejeitarMensagemLonga() throws Exception {
+        mockMvc.perform(post("/api/assistente/chat")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(corpo(null, "a".repeat(1001))))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(modeloLinguagem);
+    }
+
+    @Test
+    @DisplayName("Id de conversa em formato inválido: 400")
+    void deveRejeitarIdInvalido() throws Exception {
+        mockMvc.perform(get("/api/assistente/conversas/{id}", "nao-e-um-uuid"))
+                .andExpect(status().isBadRequest());
+    }
 }
