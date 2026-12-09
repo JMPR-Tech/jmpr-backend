@@ -54,6 +54,15 @@ public class GlobalExceptionHandler {
                 .body(corpo);
     }
 
+    @ExceptionHandler(DepositoNaoEncontradoException.class)
+    public ResponseEntity<ErrorResponse> handleDepositoNaoEncontrado(DepositoNaoEncontradoException ex) {
+        ErrorResponse corpo = new ErrorResponse(ex.getMessage(), LocalDateTime.now());
+
+        return ResponseEntity
+                .status(HttpStatus.NOT_FOUND)
+                .body(corpo);
+    }
+
     @ExceptionHandler(ContaJaExistenteException.class)
     public ResponseEntity<ErrorResponse> handleContaJaExistente(ContaJaExistenteException ex) {
         ErrorResponse corpo = new ErrorResponse(ex.getMessage(), LocalDateTime.now());
@@ -155,13 +164,19 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ErrorResponse> handleJsonInvalido(HttpMessageNotReadableException ex) {
         return ResponseEntity.badRequest()
-                .body(new ErrorResponse("Corpo da requisição inválido ou mal formatado.", LocalDateTime.now()));
+                .body(new ErrorResponse(
+                        "Corpo da requisição inválido ou mal formatado.",
+                        LocalDateTime.now()
+                ));
     }
 
     @ExceptionHandler(NoResourceFoundException.class)
     public ResponseEntity<ErrorResponse> handleRotaInexistente(NoResourceFoundException ex) {
         return ResponseEntity.status(HttpStatus.NOT_FOUND)
-                .body(new ErrorResponse("Rota não encontrada.", LocalDateTime.now()));
+                .body(new ErrorResponse(
+                        "Rota não encontrada.",
+                        LocalDateTime.now()
+                ));
     }
 
     @ExceptionHandler(Exception.class)
