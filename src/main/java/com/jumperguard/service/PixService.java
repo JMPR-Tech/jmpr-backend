@@ -139,21 +139,21 @@ public class PixService {
             );
         }
 
-        validarTipoChavePix(dto.getTipoChavePix());
-        validarValor(dto.getValor());
+        validarTipoChavePix(dto.tipoChavePix());
+        validarValor(dto.valor());
 
-        String chaveNormalizada = normalizarChavePix(dto.getChavePix());
+        String chaveNormalizada = normalizarChavePix(dto.chavePix());
 
-        Conta contaOrigem = buscarContaOrigem(dto.getContaOrigemId());
+        Conta contaOrigem = buscarContaOrigem(dto.contaOrigemId());
 
         Conta contaDestino = buscarContaDestinatario(
-                buscarDestinatario(dto.getTipoChavePix(), chaveNormalizada)
+                buscarDestinatario(dto.tipoChavePix(), chaveNormalizada)
         );
 
         validarContaAtiva(contaOrigem);
         validarContaAtiva(contaDestino);
         validarContasDiferentes(contaOrigem, contaDestino);
-        validarSaldoDisponivel(contaOrigem, dto.getValor());
+        validarSaldoDisponivel(contaOrigem, dto.valor());
     }
 
     private Conta buscarContaOrigem(UUID contaOrigemId) {
@@ -175,11 +175,11 @@ public class PixService {
 
         validarSolicitacaoPix(dto);
 
-        Conta contaOrigem = buscarContaOrigem(dto.getContaOrigemId());
+        Conta contaOrigem = buscarContaOrigem(dto.contaOrigemId());
 
         Cliente destinatario = buscarDestinatario(
-                dto.getTipoChavePix(),
-                dto.getChavePix()
+                dto.tipoChavePix(),
+                dto.chavePix()
         );
 
         Conta contaDestino = buscarContaDestinatario(destinatario);
@@ -190,11 +190,11 @@ public class PixService {
 
         transacao.setContaOrigem(contaOrigem);
         transacao.setContaDestino(contaDestino);
-        transacao.setValor(dto.getValor());
-        transacao.setDescricao(dto.getDescricao());
-        transacao.setTipoChavePix(dto.getTipoChavePix());
+        transacao.setValor(dto.valor());
+        transacao.setDescricao(dto.descricao());
+        transacao.setTipoChavePix(dto.tipoChavePix());
         transacao.setChavePixMascarada(
-                mascararChavePix(dto.getTipoChavePix(), dto.getChavePix())
+                mascararChavePix(dto.tipoChavePix(), dto.chavePix())
         );
         transacao.setClassificacaoRisco(classificacao);
 
@@ -290,7 +290,7 @@ public class PixService {
             );
         }
 
-        if (request.getDecisao() == DecisaoVerificacaoPix.APROVAR) {
+        if (request.decisao() == DecisaoVerificacaoPix.APROVAR) {
             transacao.setStatus(StatusPix.AGUARDANDO_CONFIRMACAO);
         } else {
             transacao.setStatus(StatusPix.CANCELADA);
