@@ -61,14 +61,19 @@ class AssistenteIntegrationTest {
 
     @MockitoBean private ModeloLinguagemClient modeloLinguagem;
 
+    // Dona das conversas criadas nos testes.
+    private UUID clienteId;
+
     @BeforeEach
     void setUp() {
         limparConversas();
+        clienteId = cadastrarCliente("11122233344", "assistente.dona@example.com", "21900000098");
     }
 
     @AfterEach
     void tearDown() {
         limparConversas();
+        removerCliente(clienteId);
     }
 
     private void limparConversas() {
@@ -76,9 +81,26 @@ class AssistenteIntegrationTest {
         conversaRepository.deleteAll();
     }
 
-    private static String corpo(UUID conversaId, String mensagem) {
+    private UUID cadastrarCliente(String cpf, String email, String telefone) {
+        return clienteService.cadastrar(new ClienteRequestDTO(
+                "Cliente Assistente Teste", cpf, email, telefone,
+                LocalDate.of(1990, 5, 10), "Teste@123", "Rua Teste, 1"
+        )).id();
+    }
+
+    private void removerCliente(UUID id) {
+        contaRepository.findByClienteId(id).ifPresent(contaRepository::delete);
+        clienteRepository.deleteById(id);
+    }
+
+    private String corpo(UUID conversaId, String mensagem) {
+        return corpo(clienteId, conversaId, mensagem);
+    }
+
+    private static String corpo(UUID clienteId, UUID conversaId, String mensagem) {
+        String cliente = clienteId == null ? "null" : "\"" + clienteId + "\"";
         String id = conversaId == null ? "null" : "\"" + conversaId + "\"";
-        return "{\"conversaId\": " + id + ", \"mensagem\": \"" + mensagem + "\"}";
+        return "{\"clienteId\": " + cliente + ", \"conversaId\": " + id + ", \"mensagem\": \"" + mensagem + "\"}";
     }
 
     private MvcResult enviar(UUID conversaId, String mensagem) throws Exception {
@@ -143,7 +165,7 @@ class AssistenteIntegrationTest {
         UUID conversaId = conversaIdDa(enviar(null, "Pergunta 1"));
         enviar(conversaId, "Pergunta 2");
 
-        mockMvc.perform(get("/api/assistente/conversas/{id}", conversaId))
+        mockMvc.perform(get("/api/assistente/conversas/{id}", conversaId).param("clienteId", clienteId.toString()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(conversaId.toString()))
                 .andExpect(jsonPath("$.mensagens", hasSize(4)))
@@ -154,17 +176,87 @@ class AssistenteIntegrationTest {
     }
 
     @Test
-    @DisplayName("GET /conversas lista todas as conversas, a mais recente primeiro")
+    @DisplayName("GET /conversas lista só as conversas do cliente, a mais recente primeiro")
     void deveListarConversas() throws Exception {
         when(modeloLinguagem.responder(anyList(), anyString())).thenReturn("Ok");
         UUID primeira = conversaIdDa(enviar(null, "Primeira"));
         UUID segunda = conversaIdDa(enviar(null, "Segunda"));
 
+        UUID outroCliente = cadastrarCliente("55566677788", "assistente.outra@example.com", "21900000097");
+        try {
+            mockMvc.perform(post("/api/assistente/chat")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(corpo(outroCliente, null, "Conversa de outra pessoa")))
+                    .andExpect(status().isOk());
+
+            mockMvc.perform(get("/api/assistente/conversas").param("clienteId", clienteId.toString()))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$", hasSize(2)))
+                    .andExpect(jsonPath("$[0].id").value(segunda.toString()))
+                    .andExpect(jsonPath("$[1].id").value(primeira.toString()));
+        } finally {
+            limparConversas();
+            removerCliente(outroCliente);
+        }
+    }
+
+    @Test
+    @DisplayName("Conversa de outro cliente: 404 na consulta e no envio, sem chamar o modelo nem gravar")
+    void deveEsconderConversaDeOutroCliente() throws Exception {
+        when(modeloLinguagem.responder(anyList(), anyString())).thenReturn("Ok");
+        UUID conversaId = conversaIdDa(enviar(null, "Minha pergunta"));
+        long mensagensAntes = mensagemRepository.count();
+        clearInvocations(modeloLinguagem);
+
+        UUID outroCliente = cadastrarCliente("55566677788", "assistente.outra@example.com", "21900000097");
+        try {
+            mockMvc.perform(get("/api/assistente/conversas/{id}", conversaId).param("clienteId", outroCliente.toString()))
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.mensagem").value("Conversa não encontrada: " + conversaId));
+
+            mockMvc.perform(post("/api/assistente/chat")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(corpo(outroCliente, conversaId, "Quero ler a conversa dela")))
+                    .andExpect(status().isNotFound());
+
+            verifyNoInteractions(modeloLinguagem);
+            assertEquals(mensagensAntes, mensagemRepository.count());
+        } finally {
+            removerCliente(outroCliente);
+        }
+    }
+
+    @Test
+    @DisplayName("Sem clienteId: 400 no chat e na listagem")
+    void deveExigirClienteId() throws Exception {
+        mockMvc.perform(post("/api/assistente/chat")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(corpo(null, null, "Oi")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.mensagem").value(containsString("O clienteId é obrigatório")));
+
         mockMvc.perform(get("/api/assistente/conversas"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$", hasSize(2)))
-                .andExpect(jsonPath("$[0].id").value(segunda.toString()))
-                .andExpect(jsonPath("$[1].id").value(primeira.toString()));
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(modeloLinguagem);
+        assertEquals(0, conversaRepository.count());
+    }
+
+    @Test
+    @DisplayName("Cliente inexistente: 404 no chat e na listagem")
+    void deveResponder404ParaClienteInexistente() throws Exception {
+        UUID inexistente = UUID.randomUUID();
+
+        mockMvc.perform(post("/api/assistente/chat")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(corpo(inexistente, null, "Oi")))
+                .andExpect(status().isNotFound());
+
+        mockMvc.perform(get("/api/assistente/conversas").param("clienteId", inexistente.toString()))
+                .andExpect(status().isNotFound());
+
+        verifyNoInteractions(modeloLinguagem);
+        assertEquals(0, conversaRepository.count());
     }
 
     @Test
@@ -172,7 +264,7 @@ class AssistenteIntegrationTest {
     void deveResponder404ParaConversaInexistente() throws Exception {
         UUID inexistente = UUID.randomUUID();
 
-        mockMvc.perform(get("/api/assistente/conversas/{id}", inexistente))
+        mockMvc.perform(get("/api/assistente/conversas/{id}", inexistente).param("clienteId", clienteId.toString()))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.mensagem").value("Conversa não encontrada: " + inexistente));
 
@@ -214,7 +306,7 @@ class AssistenteIntegrationTest {
     @Test
     @DisplayName("Id de conversa em formato inválido: 400")
     void deveRejeitarIdInvalido() throws Exception {
-        mockMvc.perform(get("/api/assistente/conversas/{id}", "nao-e-um-uuid"))
+        mockMvc.perform(get("/api/assistente/conversas/{id}", "nao-e-um-uuid").param("clienteId", clienteId.toString()))
                 .andExpect(status().isBadRequest());
     }
 
@@ -323,7 +415,7 @@ class AssistenteIntegrationTest {
 
             mockMvc.perform(post("/api/assistente/chat")
                             .contentType(MediaType.APPLICATION_JSON)
-                            .content(corpo(null, pedido)))
+                            .content(corpo(clienteId, null, pedido)))
                     .andExpect(status().isOk());
 
             // O pedido chega ao modelo como está, como mensagem do cliente, e só ele.
@@ -335,8 +427,8 @@ class AssistenteIntegrationTest {
             assertEquals(pixAntes, transacaoPixRepository.count());
             assertEquals(depositosAntes, depositoRepository.count());
         } finally {
-            contaRepository.findByClienteId(clienteId).ifPresent(contaRepository::delete);
-            clienteRepository.deleteById(clienteId);
+            limparConversas();
+            removerCliente(clienteId);
         }
     }
 }

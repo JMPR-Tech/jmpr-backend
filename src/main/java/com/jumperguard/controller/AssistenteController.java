@@ -27,12 +27,12 @@ public class AssistenteController {
     }
 
     @GetMapping("/conversas")
-    public List<ConversaResponseDTO> listarConversas() {
-        return assistenteService.listarConversas();
+    public List<ConversaResponseDTO> listarConversas(@RequestParam UUID clienteId) {
+        return assistenteService.listarConversas(clienteId);
     }
 
     @GetMapping("/conversas/{id}")
-    public ConversaDetalheResponseDTO buscarConversa(@PathVariable UUID id) {
-        return assistenteService.buscarConversa(id);
+    public ConversaDetalheResponseDTO buscarConversa(@PathVariable UUID id, @RequestParam UUID clienteId) {
+        return assistenteService.buscarConversa(id, clienteId);
     }
 }

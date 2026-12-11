@@ -7,11 +7,14 @@ import com.jumperguard.dto.ChatResponseDTO;
 import com.jumperguard.dto.ConversaDetalheResponseDTO;
 import com.jumperguard.dto.ConversaResponseDTO;
 import com.jumperguard.exception.AssistenteIndisponivelException;
+import com.jumperguard.exception.ClienteNaoEncontradoException;
 import com.jumperguard.exception.ConversaNaoEncontradaException;
 import com.jumperguard.mapper.AssistenteMapper;
+import com.jumperguard.model.Cliente;
 import com.jumperguard.model.Conversa;
 import com.jumperguard.model.Mensagem;
 import com.jumperguard.model.TipoMensagem;
+import com.jumperguard.repository.ClienteRepository;
 import com.jumperguard.repository.ConversaRepository;
 import com.jumperguard.repository.MensagemRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -44,6 +47,7 @@ class AssistenteServiceTest {
     private static final int MAX_MENSAGENS_CONTEXTO = 10;
 
     @Mock private ConversaRepository conversaRepository;
+    @Mock private ClienteRepository clienteRepository;
     @Mock private MensagemRepository mensagemRepository;
     @Mock private ModeloLinguagemClient modeloLinguagem;
     @Mock private TransactionTemplate transactionTemplate;
@@ -51,6 +55,8 @@ class AssistenteServiceTest {
     private AssistenteService assistenteService;
 
     private final UUID conversaId = UUID.randomUUID();
+    private final UUID clienteId = UUID.randomUUID();
+    private Cliente cliente;
     private Conversa conversa;
 
     @BeforeEach
@@ -63,6 +69,7 @@ class AssistenteServiceTest {
 
         assistenteService = new AssistenteService(
                 conversaRepository,
+                clienteRepository,
                 mensagemRepository,
                 modeloLinguagem,
                 new AssistenteMapper(),
@@ -70,8 +77,14 @@ class AssistenteServiceTest {
                 MAX_MENSAGENS_CONTEXTO
         );
 
+        cliente = new Cliente();
+        cliente.setId(clienteId);
+        when(clienteRepository.findById(clienteId)).thenReturn(Optional.of(cliente));
+        when(clienteRepository.existsById(clienteId)).thenReturn(true);
+
         conversa = new Conversa();
         conversa.setId(conversaId);
+        conversa.setCliente(cliente);
         conversa.setDataCriacao(LocalDateTime.now().minusDays(1));
         conversa.setDataAtualizacao(LocalDateTime.now().minusDays(1));
 
@@ -104,7 +117,7 @@ class AssistenteServiceTest {
                 .thenReturn(List.of());
         when(modeloLinguagem.responder(anyList(), anyString())).thenReturn("Olá! Como posso ajudar?");
 
-        ChatResponseDTO resposta = assistenteService.enviarMensagem(new ChatRequestDTO(null, "Oi"));
+        ChatResponseDTO resposta = assistenteService.enviarMensagem(new ChatRequestDTO(clienteId, null, "Oi"));
 
         assertEquals(conversaId, resposta.conversaId());
         assertEquals("Olá! Como posso ajudar?", resposta.resposta());
@@ -114,6 +127,7 @@ class AssistenteServiceTest {
         verify(conversaRepository).save(captor.capture());
         assertNotNull(captor.getValue().getDataCriacao());
         assertNotNull(captor.getValue().getDataAtualizacao());
+        assertSame(cliente, captor.getValue().getCliente());
         verify(modeloLinguagem).responder(List.of(), "Oi");
     }
 
@@ -125,7 +139,7 @@ class AssistenteServiceTest {
                 .thenReturn(List.of());
         when(modeloLinguagem.responder(anyList(), anyString())).thenReturn("Claro!");
 
-        ChatResponseDTO resposta = assistenteService.enviarMensagem(new ChatRequestDTO(conversaId, "Pode explicar?"));
+        ChatResponseDTO resposta = assistenteService.enviarMensagem(new ChatRequestDTO(clienteId, conversaId, "Pode explicar?"));
 
         assertEquals(conversaId, resposta.conversaId());
         verify(conversaRepository, never()).save(any());
@@ -144,7 +158,7 @@ class AssistenteServiceTest {
                 .thenReturn(List.of(segunda, primeira));
         when(modeloLinguagem.responder(anyList(), anyString())).thenReturn("É seguro, sim.");
 
-        assistenteService.enviarMensagem(new ChatRequestDTO(conversaId, "E é seguro?"));
+        assistenteService.enviarMensagem(new ChatRequestDTO(clienteId, conversaId, "E é seguro?"));
 
         verify(modeloLinguagem).responder(List.of(
                 new MensagemHistorico(true, "O que é Pix?"),
@@ -160,7 +174,7 @@ class AssistenteServiceTest {
                 .thenReturn(List.of());
         when(modeloLinguagem.responder(anyList(), anyString())).thenReturn("Ok");
 
-        assistenteService.enviarMensagem(new ChatRequestDTO(conversaId, "Oi"));
+        assistenteService.enviarMensagem(new ChatRequestDTO(clienteId, conversaId, "Oi"));
 
         ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
         verify(mensagemRepository).findByConversaIdOrderByDataHoraDesc(eq(conversaId), captor.capture());
@@ -174,7 +188,7 @@ class AssistenteServiceTest {
         when(conversaRepository.findById(conversaId)).thenReturn(Optional.empty());
 
         assertThrows(ConversaNaoEncontradaException.class,
-                () -> assistenteService.enviarMensagem(new ChatRequestDTO(conversaId, "Oi")));
+                () -> assistenteService.enviarMensagem(new ChatRequestDTO(clienteId, conversaId, "Oi")));
 
         verifyNoInteractions(modeloLinguagem);
         verify(mensagemRepository, never()).save(any());
@@ -187,9 +201,9 @@ class AssistenteServiceTest {
         outra.setId(UUID.randomUUID());
         outra.setDataCriacao(LocalDateTime.now());
         outra.setDataAtualizacao(LocalDateTime.now());
-        when(conversaRepository.findAllByOrderByDataAtualizacaoDesc()).thenReturn(List.of(outra, conversa));
+        when(conversaRepository.findByClienteIdOrderByDataAtualizacaoDesc(clienteId)).thenReturn(List.of(outra, conversa));
 
-        List<ConversaResponseDTO> conversas = assistenteService.listarConversas();
+        List<ConversaResponseDTO> conversas = assistenteService.listarConversas(clienteId);
 
         assertEquals(2, conversas.size());
         assertEquals(outra.getId(), conversas.get(0).id());
@@ -206,7 +220,7 @@ class AssistenteServiceTest {
                 mensagem(TipoMensagem.ASSISTENTE, "Olá!", base.plusSeconds(2))
         ));
 
-        ConversaDetalheResponseDTO detalhe = assistenteService.buscarConversa(conversaId);
+        ConversaDetalheResponseDTO detalhe = assistenteService.buscarConversa(conversaId, clienteId);
 
         assertEquals(conversaId, detalhe.id());
         assertEquals(2, detalhe.mensagens().size());
@@ -219,7 +233,67 @@ class AssistenteServiceTest {
     void deveRejeitarConsultaDeConversaInexistente() {
         when(conversaRepository.findById(conversaId)).thenReturn(Optional.empty());
 
-        assertThrows(ConversaNaoEncontradaException.class, () -> assistenteService.buscarConversa(conversaId));
+        assertThrows(ConversaNaoEncontradaException.class, () -> assistenteService.buscarConversa(conversaId, clienteId));
+    }
+
+    // ===== Conversas por cliente =====
+
+    @Test
+    @DisplayName("Continuar a conversa de outro cliente: responde como inexistente e não chama o modelo")
+    void deveRejeitarMensagemEmConversaDeOutroCliente() {
+        when(conversaRepository.findById(conversaId)).thenReturn(Optional.of(conversa));
+
+        assertThrows(ConversaNaoEncontradaException.class,
+                () -> assistenteService.enviarMensagem(new ChatRequestDTO(UUID.randomUUID(), conversaId, "Oi")));
+
+        verifyNoInteractions(modeloLinguagem);
+        verify(mensagemRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("Consultar a conversa de outro cliente: responde como inexistente")
+    void deveRejeitarConsultaDeConversaDeOutroCliente() {
+        when(conversaRepository.findById(conversaId)).thenReturn(Optional.of(conversa));
+
+        assertThrows(ConversaNaoEncontradaException.class,
+                () -> assistenteService.buscarConversa(conversaId, UUID.randomUUID()));
+
+        verify(mensagemRepository, never()).findByConversaIdOrderByDataHoraAsc(any());
+    }
+
+    @Test
+    @DisplayName("Conversa antiga, sem cliente vinculado: ninguém consegue consultar")
+    void deveRejeitarConversaSemCliente() {
+        conversa.setCliente(null);
+        when(conversaRepository.findById(conversaId)).thenReturn(Optional.of(conversa));
+
+        assertThrows(ConversaNaoEncontradaException.class,
+                () -> assistenteService.buscarConversa(conversaId, clienteId));
+    }
+
+    @Test
+    @DisplayName("Nova conversa para cliente inexistente: 404 e nada é criado")
+    void deveRejeitarNovaConversaDeClienteInexistente() {
+        UUID inexistente = UUID.randomUUID();
+        when(clienteRepository.findById(inexistente)).thenReturn(Optional.empty());
+
+        assertThrows(ClienteNaoEncontradoException.class,
+                () -> assistenteService.enviarMensagem(new ChatRequestDTO(inexistente, null, "Oi")));
+
+        verify(conversaRepository, never()).save(any());
+        verifyNoInteractions(modeloLinguagem);
+    }
+
+    @Test
+    @DisplayName("Listar conversas de cliente inexistente: 404")
+    void deveRejeitarListagemDeClienteInexistente() {
+        UUID inexistente = UUID.randomUUID();
+        when(clienteRepository.existsById(inexistente)).thenReturn(false);
+
+        assertThrows(ClienteNaoEncontradoException.class,
+                () -> assistenteService.listarConversas(inexistente));
+
+        verify(conversaRepository, never()).findByClienteIdOrderByDataAtualizacaoDesc(any());
     }
 
     // ===== Mensagens =====
@@ -232,7 +306,7 @@ class AssistenteServiceTest {
                 .thenReturn(List.of());
         when(modeloLinguagem.responder(anyList(), anyString())).thenReturn("  Resposta do Jumper  ");
 
-        assistenteService.enviarMensagem(new ChatRequestDTO(conversaId, "  Como faço um Pix?  "));
+        assistenteService.enviarMensagem(new ChatRequestDTO(clienteId, conversaId, "  Como faço um Pix?  "));
 
         ArgumentCaptor<Mensagem> captor = ArgumentCaptor.forClass(Mensagem.class);
         verify(mensagemRepository, times(2)).save(captor.capture());
@@ -257,7 +331,7 @@ class AssistenteServiceTest {
                 .thenReturn(List.of());
         when(modeloLinguagem.responder(anyList(), anyString())).thenReturn("Ok");
 
-        assistenteService.enviarMensagem(new ChatRequestDTO(conversaId, "Oi"));
+        assistenteService.enviarMensagem(new ChatRequestDTO(clienteId, conversaId, "Oi"));
 
         assertTrue(conversa.getDataAtualizacao().isAfter(antes));
     }
@@ -274,7 +348,7 @@ class AssistenteServiceTest {
                 .thenThrow(new AssistenteIndisponivelException("indisponível", false, null));
 
         assertThrows(AssistenteIndisponivelException.class,
-                () -> assistenteService.enviarMensagem(new ChatRequestDTO(conversaId, "Oi")));
+                () -> assistenteService.enviarMensagem(new ChatRequestDTO(clienteId, conversaId, "Oi")));
 
         ArgumentCaptor<Mensagem> captor = ArgumentCaptor.forClass(Mensagem.class);
         verify(mensagemRepository, times(1)).save(captor.capture());
@@ -292,7 +366,7 @@ class AssistenteServiceTest {
                 .thenThrow(new AssistenteIndisponivelException("demorou", true, null));
 
         AssistenteIndisponivelException ex = assertThrows(AssistenteIndisponivelException.class,
-                () -> assistenteService.enviarMensagem(new ChatRequestDTO(conversaId, "Oi")));
+                () -> assistenteService.enviarMensagem(new ChatRequestDTO(clienteId, conversaId, "Oi")));
 
         assertTrue(ex.isTempoEsgotado());
     }
@@ -307,7 +381,7 @@ class AssistenteServiceTest {
                 .thenThrow(new DataAccessResourceFailureException("banco fora do ar"));
 
         assertThrows(DataAccessResourceFailureException.class,
-                () -> assistenteService.enviarMensagem(new ChatRequestDTO(conversaId, "Oi")));
+                () -> assistenteService.enviarMensagem(new ChatRequestDTO(clienteId, conversaId, "Oi")));
 
         verifyNoInteractions(modeloLinguagem);
     }
@@ -320,7 +394,7 @@ class AssistenteServiceTest {
                 .thenReturn(List.of());
         when(modeloLinguagem.responder(anyList(), anyString())).thenReturn("Ok");
 
-        assistenteService.enviarMensagem(new ChatRequestDTO(conversaId, "Oi"));
+        assistenteService.enviarMensagem(new ChatRequestDTO(clienteId, conversaId, "Oi"));
 
         var ordem = inOrder(transactionTemplate, modeloLinguagem);
         ordem.verify(transactionTemplate).execute(any());

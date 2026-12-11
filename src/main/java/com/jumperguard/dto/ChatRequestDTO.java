@@ -1,11 +1,15 @@
 package com.jumperguard.dto;
 
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 import java.util.UUID;
 
 public record ChatRequestDTO(
+        @NotNull(message = "O clienteId é obrigatório")
+        UUID clienteId,
+
         UUID conversaId,
 
         @NotBlank(message = "A mensagem é obrigatória")

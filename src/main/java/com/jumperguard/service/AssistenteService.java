@@ -6,11 +6,14 @@ import com.jumperguard.dto.ChatRequestDTO;
 import com.jumperguard.dto.ChatResponseDTO;
 import com.jumperguard.dto.ConversaDetalheResponseDTO;
 import com.jumperguard.dto.ConversaResponseDTO;
+import com.jumperguard.exception.ClienteNaoEncontradoException;
 import com.jumperguard.exception.ConversaNaoEncontradaException;
 import com.jumperguard.mapper.AssistenteMapper;
+import com.jumperguard.model.Cliente;
 import com.jumperguard.model.Conversa;
 import com.jumperguard.model.Mensagem;
 import com.jumperguard.model.TipoMensagem;
+import com.jumperguard.repository.ClienteRepository;
 import com.jumperguard.repository.ConversaRepository;
 import com.jumperguard.repository.MensagemRepository;
 import org.springframework.beans.factory.annotation.Value;
@@ -29,6 +32,7 @@ import java.util.UUID;
 public class AssistenteService {
 
     private final ConversaRepository conversaRepository;
+    private final ClienteRepository clienteRepository;
     private final MensagemRepository mensagemRepository;
     private final ModeloLinguagemClient modeloLinguagem;
     private final AssistenteMapper assistenteMapper;
@@ -37,6 +41,7 @@ public class AssistenteService {
 
     public AssistenteService(
             ConversaRepository conversaRepository,
+            ClienteRepository clienteRepository,
             MensagemRepository mensagemRepository,
             ModeloLinguagemClient modeloLinguagem,
             AssistenteMapper assistenteMapper,
@@ -44,6 +49,7 @@ public class AssistenteService {
             @Value("${assistente.contexto.max-mensagens:10}") int maxMensagensContexto
     ) {
         this.conversaRepository = conversaRepository;
+        this.clienteRepository = clienteRepository;
         this.mensagemRepository = mensagemRepository;
         this.modeloLinguagem = modeloLinguagem;
         this.assistenteMapper = assistenteMapper;
@@ -52,16 +58,17 @@ public class AssistenteService {
     }
 
     @Transactional(readOnly = true)
-    public List<ConversaResponseDTO> listarConversas() {
-        return conversaRepository.findAllByOrderByDataAtualizacaoDesc()
+    public List<ConversaResponseDTO> listarConversas(UUID clienteId) {
+        garantirClienteExistente(clienteId);
+        return conversaRepository.findByClienteIdOrderByDataAtualizacaoDesc(clienteId)
                 .stream()
                 .map(assistenteMapper::toConversaResponseDTO)
                 .toList();
     }
 
     @Transactional(readOnly = true)
-    public ConversaDetalheResponseDTO buscarConversa(UUID id) {
-        Conversa conversa = buscarConversaOuFalhar(id);
+    public ConversaDetalheResponseDTO buscarConversa(UUID id, UUID clienteId) {
+        Conversa conversa = buscarConversaDoCliente(id, clienteId);
         List<Mensagem> mensagens = mensagemRepository.findByConversaIdOrderByDataHoraAsc(id);
         return assistenteMapper.toConversaDetalheResponseDTO(conversa, mensagens);
     }
@@ -69,6 +76,21 @@ public class AssistenteService {
     private Conversa buscarConversaOuFalhar(UUID id) {
         return conversaRepository.findById(id)
                 .orElseThrow(() -> new ConversaNaoEncontradaException(id));
+    }
+
+    // Conversa de outro cliente responde como inexistente (404), sem revelar que o id existe.
+    private Conversa buscarConversaDoCliente(UUID id, UUID clienteId) {
+        Conversa conversa = buscarConversaOuFalhar(id);
+        if (!conversa.pertenceAo(clienteId)) {
+            throw new ConversaNaoEncontradaException(id);
+        }
+        return conversa;
+    }
+
+    private void garantirClienteExistente(UUID clienteId) {
+        if (!clienteRepository.existsById(clienteId)) {
+            throw new ClienteNaoEncontradoException("Cliente não encontrado.");
+        }
     }
 
 
@@ -90,8 +112,8 @@ public class AssistenteService {
 
     private Contexto prepararContexto(ChatRequestDTO dto) {
         Conversa conversa = dto.conversaId() == null
-                ? criarConversa()
-                : buscarConversaOuFalhar(dto.conversaId());
+                ? criarConversa(dto.clienteId())
+                : buscarConversaDoCliente(dto.conversaId(), dto.clienteId());
 
         List<MensagemHistorico> historico = carregarHistorico(conversa.getId());
 
@@ -117,8 +139,11 @@ public class AssistenteService {
                 .toList();
     }
 
-    private Conversa criarConversa() {
+    private Conversa criarConversa(UUID clienteId) {
+        Cliente cliente = clienteRepository.findById(clienteId)
+                .orElseThrow(() -> new ClienteNaoEncontradoException("Cliente não encontrado."));
         Conversa conversa = new Conversa();
+        conversa.setCliente(cliente);
         LocalDateTime agora = LocalDateTime.now();
         conversa.setDataCriacao(agora);
         conversa.setDataAtualizacao(agora);
