@@ -7,8 +7,10 @@ import com.jumperguard.exception.DepositoNaoEncontradoException;
 import com.jumperguard.mapper.DepositoMapper;
 import com.jumperguard.model.Conta;
 import com.jumperguard.model.Deposito;
+import com.jumperguard.model.TipoMovimentacao;
 import com.jumperguard.repository.ContaRepository;
 import com.jumperguard.repository.DepositoRepository;
+
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -22,15 +24,20 @@ public class DepositoService {
     private final ContaRepository contaRepository;
     private final ContaService contaService;
     private final DepositoMapper mapper;
+    private final MovimentacaoService movimentacaoService;
 
-    public DepositoService(DepositoRepository depositoRepository,
-                           ContaRepository contaRepository,
-                           ContaService contaService,
-                           DepositoMapper mapper) {
+    public DepositoService(
+            DepositoRepository depositoRepository,
+            ContaRepository contaRepository,
+            ContaService contaService,
+            DepositoMapper mapper,
+            MovimentacaoService movimentacaoService
+    ) {
         this.depositoRepository = depositoRepository;
         this.contaRepository = contaRepository;
         this.contaService = contaService;
         this.mapper = mapper;
+        this.movimentacaoService = movimentacaoService;
     }
 
     @Transactional
@@ -40,7 +47,18 @@ public class DepositoService {
         Conta conta = contaRepository.findById(request.contaId())
                 .orElseThrow(() -> new ContaNaoEncontradaException("Conta não encontrada."));
 
-        Deposito deposito = depositoRepository.save(new Deposito(conta, request.valor()));
+        Deposito deposito = depositoRepository.save(
+                new Deposito(conta, request.valor())
+        );
+
+        movimentacaoService.registrar(
+                request.contaId(),
+                TipoMovimentacao.DEPOSITO,
+                "Depósito realizado",
+                deposito.getValor(),
+                deposito.getDataHora()
+        );
+
         return mapper.toResponse(deposito);
     }
 

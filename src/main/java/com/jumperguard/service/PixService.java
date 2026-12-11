@@ -1,4 +1,3 @@
-
 package com.jumperguard.service;
 
 import com.jumperguard.dto.MlRequestDTO;
@@ -35,10 +34,12 @@ public class PixService {
     private final ContaService contaService;
     private final PixMapper pixMapper;
     private final ClassificadorRisco classificadorRisco;
+    private final MovimentacaoService movimentacaoService;
 
     public PixService(
             TransacaoPixRepository transacaoPixRepository, ClienteRepository clienteRepository, ContaRepository contaRepository, ContaService contaService,
-            PixMapper pixMapper, ClassificadorRisco classificadorRisco
+            PixMapper pixMapper, ClassificadorRisco classificadorRisco,
+            MovimentacaoService movimentacaoService
     ) {
         this.transacaoPixRepository = transacaoPixRepository;
         this.clienteRepository = clienteRepository;
@@ -46,6 +47,7 @@ public class PixService {
         this.contaService = contaService;
         this.pixMapper = pixMapper;
         this.classificadorRisco = classificadorRisco;
+        this.movimentacaoService = movimentacaoService;
     }
 
 
@@ -281,23 +283,40 @@ public class PixService {
             );
         }
 
+        UUID origemId = transacao.getContaOrigem().getId();
+        UUID destinoId = transacao.getContaDestino().getId();
+        validarContasDiferentes(transacao.getContaOrigem(), transacao.getContaDestino());
+        bloquearContasEmOrdem(origemId, destinoId);
+
         contaService.debitar(
-                transacao.getContaOrigem().getId(),
+                origemId,
                 transacao.getValor()
         );
 
         contaService.creditar(
-                transacao.getContaDestino().getId(),
+                destinoId,
                 transacao.getValor()
         );
 
         transacao.setStatus(StatusPix.CONCLUIDA);
-        transacao.setDataHoraConfirmacao(java.time.LocalDateTime.now());
+        transacao.setDataHoraConfirmacao(LocalDateTime.now());
 
         TransacaoPix transacaoAtualizada =
                 transacaoPixRepository.save(transacao);
 
+        movimentacaoService.registrarPix(transacaoAtualizada);
+
         return pixMapper.toResponseDTO(transacaoAtualizada);
+    }
+
+    private void bloquearContasEmOrdem(UUID origemId, UUID destinoId) {
+        UUID primeiro = origemId.compareTo(destinoId) < 0 ? origemId : destinoId;
+        UUID segundo = primeiro.equals(origemId) ? destinoId : origemId;
+
+        contaRepository.findByIdForUpdate(primeiro)
+                .orElseThrow(() -> new ContaNaoEncontradaException("Conta não encontrada."));
+        contaRepository.findByIdForUpdate(segundo)
+                .orElseThrow(() -> new ContaNaoEncontradaException("Conta não encontrada."));
     }
 
     @Transactional

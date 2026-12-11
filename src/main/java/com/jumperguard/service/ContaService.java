@@ -1,5 +1,7 @@
 package com.jumperguard.service;
 
+import com.jumperguard.dto.ConfiguracaoSegurancaRequestDTO;
+import com.jumperguard.dto.ConfiguracaoSegurancaResponseDTO;
 import com.jumperguard.dto.ContaResponseDTO;
 import com.jumperguard.dto.SaldoResponseDTO;
 import com.jumperguard.exception.ContaInativaException;
@@ -82,7 +84,7 @@ public class ContaService {
                     contaRepository.inserirContaSeNumeroDisponivel(
                             contaId,
                             numeroConta,
-                            TipoConta.CONTA_DIGITAL.name(),
+                            TipoConta.CORRENTE.name(),
                             StatusConta.ATIVA.name(),
                             saldoInicial,
                             cliente.getId(),
@@ -176,5 +178,54 @@ public class ContaService {
         } catch (ArithmeticException ex) {
             throw new ValorMovimentacaoInvalidoException("O valor da movimentação deve possuir no máximo duas casas decimais significativas.");
         }
+    }
+
+    @Transactional(readOnly = true)
+    public ContaResponseDTO buscarPorClienteId(UUID clienteId) {
+
+        Conta conta = contaRepository.findByClienteId(clienteId)
+                .orElseThrow(() -> new ContaNaoEncontradaException(
+                        "Conta não encontrada para o cliente informado."
+                ));
+
+        return contaMapper.toResponseDTO(conta);
+    }
+
+    @Transactional(readOnly = true)
+    public ConfiguracaoSegurancaResponseDTO buscarConfiguracaoSeguranca(UUID contaId) {
+
+        Conta conta = contaRepository.findById(contaId)
+                .orElseThrow(() ->
+                        new ContaNaoEncontradaException("Conta não encontrada.")
+                );
+
+        return new ConfiguracaoSegurancaResponseDTO(
+                conta.getId(),
+                conta.isModoProtecaoAtivo(),
+                conta.getHorarioProtecaoInicio(),
+                conta.getHorarioProtecaoFim()
+        );
+    }
+
+    @Transactional
+    public ConfiguracaoSegurancaResponseDTO atualizarConfiguracaoSeguranca(
+            UUID contaId,
+            ConfiguracaoSegurancaRequestDTO request
+    ) {
+
+        Conta conta = buscarContaParaMovimentacao(contaId);
+
+        conta.setModoProtecaoAtivo(request.modoProtecaoAtivo());
+        conta.setHorarioProtecaoInicio(request.horarioProtecaoInicio());
+        conta.setHorarioProtecaoFim(request.horarioProtecaoFim());
+
+        Conta contaAtualizada = contaRepository.save(conta);
+
+        return new ConfiguracaoSegurancaResponseDTO(
+                contaAtualizada.getId(),
+                contaAtualizada.isModoProtecaoAtivo(),
+                contaAtualizada.getHorarioProtecaoInicio(),
+                contaAtualizada.getHorarioProtecaoFim()
+        );
     }
 }
