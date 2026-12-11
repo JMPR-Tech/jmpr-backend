@@ -121,9 +121,11 @@ Sem a chave, a aplicação sobe normalmente e o chat responde 502 com uma mensag
 
 | Método | Rota | Descrição |
 |---|---|---|
-| POST | `/api/assistente/chat` | Envia mensagem (`conversaId` opcional para continuar a conversa) |
-| GET | `/api/assistente/conversas` | Lista as conversas |
-| GET | `/api/assistente/conversas/{id}` | Mostra a conversa com as mensagens |
+| POST | `/api/assistente/chat` | Envia mensagem. Corpo: `clienteId` (obrigatório), `conversaId` (opcional, para continuar a conversa) e `mensagem` |
+| GET | `/api/assistente/conversas?clienteId=...` | Lista as conversas do cliente, da mais recente para a mais antiga |
+| GET | `/api/assistente/conversas/{id}?clienteId=...` | Mostra a conversa com as mensagens |
+
+Cada conversa pertence a um cliente. Uma conversa de outro cliente responde **404**, tanto na consulta quanto ao tentar continuá-la, sem revelar que ela existe. Cliente inexistente também responde 404, e a falta do `clienteId` responde 400. Conversas antigas, criadas antes do vínculo e sem cliente, não aparecem para ninguém. Quando houver login, o cliente passa a vir do token em vez do parâmetro.
 
 
 ### Deploy (Render + Neon)
