@@ -6,6 +6,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
@@ -15,15 +16,18 @@ import java.time.LocalDateTime;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
-    private static final Logger logger = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
+    private static final Logger logger =
+            LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
     @ExceptionHandler(ClienteNaoEncontradoException.class)
-    public ResponseEntity<com.jumperguard.exception.ErrorResponse> handleClienteNaoEncontrado(ClienteNaoEncontradoException ex) {
-        com.jumperguard.exception.ErrorResponse corpo =
-                new com.jumperguard.exception.ErrorResponse(
-                        ex.getMessage(),
-                        LocalDateTime.now()
-                );
+    public ResponseEntity<ErrorResponse> handleClienteNaoEncontrado(
+            ClienteNaoEncontradoException ex
+    ) {
+        ErrorResponse corpo = new ErrorResponse(
+                ex.getMessage(),
+                LocalDateTime.now()
+        );
 
         return ResponseEntity
                 .status(HttpStatus.NOT_FOUND)
@@ -31,12 +35,13 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(CpfJaCadastradoException.class)
-    public ResponseEntity<com.jumperguard.exception.ErrorResponse> handleCpfJaCadastrado(CpfJaCadastradoException ex) {
-        com.jumperguard.exception.ErrorResponse corpo =
-                new com.jumperguard.exception.ErrorResponse(
-                        ex.getMessage(),
-                        LocalDateTime.now()
-                );
+    public ResponseEntity<ErrorResponse> handleCpfJaCadastrado(
+            CpfJaCadastradoException ex
+    ) {
+        ErrorResponse corpo = new ErrorResponse(
+                ex.getMessage(),
+                LocalDateTime.now()
+        );
 
         return ResponseEntity
                 .status(HttpStatus.CONFLICT)
@@ -44,12 +49,13 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(EmailJaCadastradoException.class)
-    public ResponseEntity<com.jumperguard.exception.ErrorResponse> handleEmailJaCadastrado(EmailJaCadastradoException ex) {
-        com.jumperguard.exception.ErrorResponse corpo =
-                new com.jumperguard.exception.ErrorResponse(
-                        ex.getMessage(),
-                        LocalDateTime.now()
-                );
+    public ResponseEntity<ErrorResponse> handleEmailJaCadastrado(
+            EmailJaCadastradoException ex
+    ) {
+        ErrorResponse corpo = new ErrorResponse(
+                ex.getMessage(),
+                LocalDateTime.now()
+        );
 
         return ResponseEntity
                 .status(HttpStatus.CONFLICT)
@@ -57,7 +63,23 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(ContaNaoEncontradaException.class)
-    public ResponseEntity<ErrorResponse> handleContaNaoEncontrada(ContaNaoEncontradaException ex) {
+    public ResponseEntity<ErrorResponse> handleContaNaoEncontrada(
+            ContaNaoEncontradaException ex
+    ) {
+        ErrorResponse corpo = new ErrorResponse(
+                ex.getMessage(),
+                LocalDateTime.now()
+        );
+
+        return ResponseEntity
+                .status(HttpStatus.NOT_FOUND)
+                .body(corpo);
+    }
+
+    @ExceptionHandler(DepositoNaoEncontradoException.class)
+    public ResponseEntity<ErrorResponse> handleDepositoNaoEncontrado(
+            DepositoNaoEncontradoException ex
+    ) {
         ErrorResponse corpo = new ErrorResponse(
                 ex.getMessage(),
                 LocalDateTime.now()
@@ -69,7 +91,9 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(ContaJaExistenteException.class)
-    public ResponseEntity<ErrorResponse> handleContaJaExistente(ContaJaExistenteException ex) {
+    public ResponseEntity<ErrorResponse> handleContaJaExistente(
+            ContaJaExistenteException ex
+    ) {
         ErrorResponse corpo = new ErrorResponse(
                 ex.getMessage(),
                 LocalDateTime.now()
@@ -81,7 +105,9 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(SaldoInsuficienteException.class)
-    public ResponseEntity<ErrorResponse> handleSaldoInsuficiente(SaldoInsuficienteException ex) {
+    public ResponseEntity<ErrorResponse> handleSaldoInsuficiente(
+            SaldoInsuficienteException ex
+    ) {
         ErrorResponse corpo = new ErrorResponse(
                 ex.getMessage(),
                 LocalDateTime.now()
@@ -93,7 +119,9 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(ContaInativaException.class)
-    public ResponseEntity<ErrorResponse> handleContaInativa(ContaInativaException ex) {
+    public ResponseEntity<ErrorResponse> handleContaInativa(
+            ContaInativaException ex
+    ) {
         ErrorResponse corpo = new ErrorResponse(
                 ex.getMessage(),
                 LocalDateTime.now()
@@ -105,7 +133,9 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(ValorMovimentacaoInvalidoException.class)
-    public ResponseEntity<ErrorResponse> handleValorMovimentacaoInvalido(ValorMovimentacaoInvalidoException ex) {
+    public ResponseEntity<ErrorResponse> handleValorMovimentacaoInvalido(
+            ValorMovimentacaoInvalidoException ex
+    ) {
         ErrorResponse corpo = new ErrorResponse(
                 ex.getMessage(),
                 LocalDateTime.now()
@@ -116,20 +146,144 @@ public class GlobalExceptionHandler {
                 .body(corpo);
     }
 
+    @ExceptionHandler(MovimentacaoNaoEncontradaException.class)
+    public ResponseEntity<ErrorResponse> handleMovimentacaoNaoEncontrada(
+            MovimentacaoNaoEncontradaException ex
+    ) {
+        ErrorResponse corpo = new ErrorResponse(
+                ex.getMessage(),
+                LocalDateTime.now()
+        );
+
+        return ResponseEntity
+                .status(HttpStatus.NOT_FOUND)
+                .body(corpo);
+    }
+
+    @ExceptionHandler(PeriodoConsultaInvalidoException.class)
+    public ResponseEntity<ErrorResponse> handlePeriodoConsultaInvalido(
+            PeriodoConsultaInvalidoException ex
+    ) {
+        ErrorResponse corpo = new ErrorResponse(
+                ex.getMessage(),
+                LocalDateTime.now()
+        );
+
+        return ResponseEntity
+                .status(HttpStatus.BAD_REQUEST)
+                .body(corpo);
+    }
+
+    @ExceptionHandler(PixEstadoInvalidoException.class)
+    public ResponseEntity<ErrorResponse> handlePixEstadoInvalido(
+            PixEstadoInvalidoException ex
+    ) {
+        ErrorResponse corpo = new ErrorResponse(
+                ex.getMessage(),
+                LocalDateTime.now()
+        );
+
+        return ResponseEntity
+                .status(HttpStatus.CONFLICT)
+                .body(corpo);
+    }
+
+    @ExceptionHandler(PixNaoEncontradoException.class)
+    public ResponseEntity<ErrorResponse> handlePixNaoEncontrado(
+            PixNaoEncontradoException ex
+    ) {
+        ErrorResponse corpo = new ErrorResponse(
+                ex.getMessage(),
+                LocalDateTime.now()
+        );
+
+        return ResponseEntity
+                .status(HttpStatus.NOT_FOUND)
+                .body(corpo);
+    }
+
+    @ExceptionHandler(PixParaPropriaContaException.class)
+    public ResponseEntity<ErrorResponse> handlePixParaPropriaConta(
+            PixParaPropriaContaException ex
+    ) {
+        ErrorResponse corpo = new ErrorResponse(
+                ex.getMessage(),
+                LocalDateTime.now()
+        );
+
+        return ResponseEntity
+                .status(HttpStatus.BAD_REQUEST)
+                .body(corpo);
+    }
+
+    @ExceptionHandler(PixRequisicaoInvalidaException.class)
+    public ResponseEntity<ErrorResponse> handlePixRequisicaoInvalida(
+            PixRequisicaoInvalidaException ex
+    ) {
+        ErrorResponse corpo = new ErrorResponse(
+                ex.getMessage(),
+                LocalDateTime.now()
+        );
+
+        return ResponseEntity
+                .status(HttpStatus.BAD_REQUEST)
+                .body(corpo);
+    }
+
+    @ExceptionHandler(MlIntegracaoException.class)
+    public ResponseEntity<ErrorResponse> handleMlIntegracao(
+            MlIntegracaoException ex
+    ) {
+        logger.error(
+                "Falha na integração com a API de Machine Learning.",
+                ex
+        );
+
+        ErrorResponse corpo = new ErrorResponse(
+                "Não foi possível realizar a análise de risco. Tente novamente mais tarde.",
+                LocalDateTime.now()
+        );
+
+        return ResponseEntity
+                .status(HttpStatus.SERVICE_UNAVAILABLE)
+                .body(corpo);
+    }
+
+    @ExceptionHandler(MissingServletRequestParameterException.class)
+    public ResponseEntity<ErrorResponse> handleParametroObrigatorio(
+            MissingServletRequestParameterException ex
+    ) {
+        String mensagem = "O parâmetro '"
+                + ex.getParameterName()
+                + "' deve ser informado.";
+
+        ErrorResponse corpo = new ErrorResponse(
+                mensagem,
+                LocalDateTime.now()
+        );
+
+        return ResponseEntity
+                .status(HttpStatus.BAD_REQUEST)
+                .body(corpo);
+    }
+
     @ExceptionHandler(MethodArgumentNotValidException.class)
-    public ResponseEntity<com.jumperguard.exception.ErrorResponse> handleValidacao(MethodArgumentNotValidException ex) {
+    public ResponseEntity<ErrorResponse> handleValidacao(
+            MethodArgumentNotValidException ex
+    ) {
         String mensagem = ex.getBindingResult()
                 .getFieldErrors()
                 .stream()
-                .map(erro -> erro.getField() + ": " + erro.getDefaultMessage())
+                .map(erro -> erro.getField()
+                        + ": "
+                        + erro.getDefaultMessage())
                 .findFirst()
                 .orElse("Dados inválidos.");
 
-        com.jumperguard.exception.ErrorResponse corpo =
-                new com.jumperguard.exception.ErrorResponse(
-                        mensagem,
-                        LocalDateTime.now()
-                );
+        ErrorResponse corpo = new ErrorResponse(
+                mensagem,
+                LocalDateTime.now()
+        );
 
         return ResponseEntity
                 .status(HttpStatus.BAD_REQUEST)
@@ -137,38 +291,27 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
-    public ResponseEntity<com.jumperguard.exception.ErrorResponse> handleTipoInvalido(MethodArgumentTypeMismatchException ex) {
-        String mensagem = "O parâmetro '" + ex.getName()
+    public ResponseEntity<ErrorResponse> handleTipoInvalido(
+            MethodArgumentTypeMismatchException ex
+    ) {
+        String mensagem = "O parâmetro '"
+                + ex.getName()
                 + "' possui um formato inválido.";
 
-        com.jumperguard.exception.ErrorResponse corpo =
-                new com.jumperguard.exception.ErrorResponse(
-                        mensagem,
-                        LocalDateTime.now()
-                );
+        ErrorResponse corpo = new ErrorResponse(
+                mensagem,
+                LocalDateTime.now()
+        );
 
         return ResponseEntity
                 .status(HttpStatus.BAD_REQUEST)
                 .body(corpo);
     }
 
-    @ExceptionHandler(Exception.class)
-    public ResponseEntity<com.jumperguard.exception.ErrorResponse> handleErroInterno(Exception ex) {
-        logger.error("Erro interno inesperado na aplicação.", ex);
-
-        com.jumperguard.exception.ErrorResponse corpo =
-                new com.jumperguard.exception.ErrorResponse(
-                        "Ocorreu um erro interno no servidor. Tente novamente mais tarde.",
-                        LocalDateTime.now()
-                );
-
-        return ResponseEntity
-                .status(HttpStatus.INTERNAL_SERVER_ERROR)
-                .body(corpo);
-    }
-
     @ExceptionHandler(HttpMessageNotReadableException.class)
-    public ResponseEntity<ErrorResponse> handleJsonInvalido(HttpMessageNotReadableException ex) {
+    public ResponseEntity<ErrorResponse> handleJsonInvalido(
+            HttpMessageNotReadableException ex
+    ) {
         return ResponseEntity.badRequest()
                 .body(new ErrorResponse(
                         "Corpo da requisição inválido ou mal formatado.",
@@ -177,13 +320,17 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(NoResourceFoundException.class)
-    public ResponseEntity<ErrorResponse> handleRotaInexistente(NoResourceFoundException ex) {
+    public ResponseEntity<ErrorResponse> handleRotaInexistente(
+            NoResourceFoundException ex
+    ) {
         return ResponseEntity.status(HttpStatus.NOT_FOUND)
                 .body(new ErrorResponse(
                         "Rota não encontrada.",
                         LocalDateTime.now()
                 ));
     }
+
+    // == Assistente de IA ==
 
     @ExceptionHandler(ConversaNaoEncontradaException.class)
     public ResponseEntity<ErrorResponse> handleConversaNaoEncontrada(ConversaNaoEncontradaException ex) {
@@ -198,5 +345,24 @@ public class GlobalExceptionHandler {
         HttpStatus status = ex.isTempoEsgotado() ? HttpStatus.GATEWAY_TIMEOUT : HttpStatus.BAD_GATEWAY;
         return ResponseEntity.status(status)
                 .body(new ErrorResponse(ex.getMessage(), LocalDateTime.now()));
+    }
+
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<ErrorResponse> handleErroInterno(
+            Exception ex
+    ) {
+        logger.error(
+                "Erro interno inesperado na aplicação.",
+                ex
+        );
+
+        ErrorResponse corpo = new ErrorResponse(
+                "Ocorreu um erro interno no servidor. Tente novamente mais tarde.",
+                LocalDateTime.now()
+        );
+
+        return ResponseEntity
+                .status(HttpStatus.INTERNAL_SERVER_ERROR)
+                .body(corpo);
     }
 }
