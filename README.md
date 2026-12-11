@@ -4,7 +4,7 @@ API do Jumper Guard em Java 21 + Spring Boot 4.
 
 O Jumper Guard é uma conta digital simulada que protege os clientes contra golpes no Pix. Cada Pix enviado passa por uma análise de risco feita por um modelo de Machine Learning (repositório `jmpr-ml`). Quando o risco é alto, a **Pausa Preventiva** segura a transferência antes do envio: o dinheiro continua na conta e o cliente revisa com calma se confirma ou cancela. O cliente também pode ligar um modo de proteção por horário, e conta com um assistente virtual (IA) que tira dúvidas sobre Pix e golpes, sem nunca executar operações.
 
-Este repositório é o backend: cadastro de clientes, contas, depósitos, Pix com análise de risco e o assistente.
+Este repositório é o backend: cadastro de clientes, contas, depósitos, Pix com análise de risco, extrato de movimentações e o assistente.
 
 #### Como rodar
 
@@ -77,7 +77,7 @@ Pacotes por camada, dentro de `com.jumperguard`:
 
 | Pacote | O que tem |
 |---|---|
-| `controller` | rotas da API (`ClienteController`, `ContaController`, `DepositoController`, `PixController`, `AssistenteController`) |
+| `controller` | rotas da API (`ClienteController`, `ContaController`, `DepositoController`, `PixController`, `MovimentacaoController`, `AssistenteController`) |
 | `service` | regras de negócio, incluindo a classificação de risco do Pix |
 | `repository` | acesso ao banco com Spring Data JPA |
 | `model` | entidades JPA e enums |
@@ -87,6 +87,15 @@ Pacotes por camada, dentro de `com.jumperguard`:
 | `exception` | exceções e `GlobalExceptionHandler`, que padroniza as respostas de erro |
 | `config` | configurações de segurança e do cliente HTTP |
 | `generator` | geração do número da conta |
+
+### Extrato (movimentações)
+
+Cada depósito gera uma movimentação `DEPOSITO`. Cada Pix concluído gera duas: `PIX_ENVIADO` na conta de origem e `PIX_RECEBIDO` na de destino, gravadas na mesma transação que move o saldo. Pix pendente ou cancelado não entra no extrato. Não há rotas para criar, alterar ou apagar movimentações.
+
+| Método | Rota | Descrição |
+|---|---|---|
+| GET | `/api/movimentacoes?contaId=...` | Extrato da conta, do mais recente ao mais antigo. Filtros opcionais: `tipo`, `dataInicio` e `dataFim` (formato `AAAA-MM-DD`) |
+| GET | `/api/movimentacoes/{id}?contaId=...` | Uma movimentação; responde 404 se ela não for da conta informada |
 
 ### Assistente virtual (Jumper)
 
