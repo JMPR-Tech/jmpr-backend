@@ -5,6 +5,7 @@ import jakarta.validation.constraints.PositiveOrZero;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.UUID;
 
 @Entity
@@ -25,7 +26,7 @@ public class Conta {
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
-    private TipoConta tipo = TipoConta.CONTA_DIGITAL;
+    private TipoConta tipo = TipoConta.CORRENTE;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
@@ -41,6 +42,13 @@ public class Conta {
 
     @Column(nullable = false, updatable = false)
     private LocalDateTime dataCriacao;
+
+    @Column(nullable = false)
+    private boolean modoProtecaoAtivo = false;
+
+    private LocalTime horarioProtecaoInicio;
+
+    private LocalTime horarioProtecaoFim;
 
     public Conta() {}
 
@@ -106,5 +114,36 @@ public class Conta {
 
     public void setDataCriacao(LocalDateTime dataCriacao) {
         this.dataCriacao = dataCriacao;
+    }
+
+    public boolean isModoProtecaoAtivo() {
+        return modoProtecaoAtivo;
+    }
+
+    public void setModoProtecaoAtivo(boolean modoProtecaoAtivo) {
+        this.modoProtecaoAtivo = modoProtecaoAtivo;
+    }
+
+    public LocalTime getHorarioProtecaoInicio() {
+        return horarioProtecaoInicio;
+    }
+
+    public void setHorarioProtecaoInicio(LocalTime horarioProtecaoInicio) {
+        this.horarioProtecaoInicio = horarioProtecaoInicio;
+    }
+
+    public LocalTime getHorarioProtecaoFim() {
+        return horarioProtecaoFim;
+    }
+
+    public void setHorarioProtecaoFim(LocalTime horarioProtecaoFim) {
+        this.horarioProtecaoFim = horarioProtecaoFim;
+    }
+
+    @PrePersist
+    protected void prePersist() {
+        if (dataCriacao == null) {
+            dataCriacao = LocalDateTime.now();
+        }
     }
 }

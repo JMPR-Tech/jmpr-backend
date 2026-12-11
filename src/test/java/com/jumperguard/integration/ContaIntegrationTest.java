@@ -86,7 +86,7 @@ class ContaIntegrationTest {
                 .andExpect(jsonPath("$.numeroConta")
                         .value(conta.getNumeroConta()))
                 .andExpect(jsonPath("$.tipo")
-                        .value("CONTA_DIGITAL"))
+                        .value("CORRENTE"))
                 .andExpect(jsonPath("$.status")
                         .value("ATIVA"))
                 .andExpect(jsonPath("$.clienteId")

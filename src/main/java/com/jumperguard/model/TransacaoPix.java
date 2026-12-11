@@ -1,4 +1,3 @@
-
 package com.jumperguard.model;
 
 import jakarta.persistence.*;
@@ -16,11 +15,11 @@ public class TransacaoPix {
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
-    @ManyToOne(optional = false)
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "conta_origem_id", nullable = false)
     private Conta contaOrigem;
 
-    @ManyToOne(optional = false)
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "conta_destino_id", nullable = false)
     private Conta contaDestino;
 
