@@ -365,4 +365,32 @@ public class GlobalExceptionHandler {
                 .status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .body(corpo);
     }
+
+    @ExceptionHandler(CredenciaisInvalidasException.class)
+    public ResponseEntity<ErrorResponse> tratarCredenciaisInvalidas(
+            CredenciaisInvalidasException ex
+    ) {
+        ErrorResponse erro = new ErrorResponse(
+                ex.getMessage(),
+                LocalDateTime.now()
+        );
+
+        return ResponseEntity
+                .status(HttpStatus.UNAUTHORIZED)
+                .body(erro);
+    }
+
+    @ExceptionHandler(DadosLoginInvalidosException.class)
+    public ResponseEntity<ErrorResponse> handleDadosLoginInvalidos(
+            DadosLoginInvalidosException ex
+    ) {
+        ErrorResponse erro = new ErrorResponse(
+                ex.getMessage(),
+                LocalDateTime.now()
+        );
+
+        return ResponseEntity
+                .status(HttpStatus.BAD_REQUEST)
+                .body(erro);
+    }
 }
