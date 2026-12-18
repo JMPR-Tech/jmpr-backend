@@ -10,7 +10,7 @@
 	</parent>
 	<groupId>com.jumperguard</groupId>
 	<artifactId>jumper-guard-backend</artifactId>
-	<version>0.0.1-SNAPSHOT</version>
+	<version>1.0.0</version>
 	<name>Jumper Guard Backend</name>
 	<description>API backend da plataforma fintech Jumper Guard</description>
 	<url/>
