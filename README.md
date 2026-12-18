@@ -4,7 +4,7 @@ API do Jumper Guard em Java 21 + Spring Boot 4.
 
 O Jumper Guard é uma conta digital simulada que protege os clientes contra golpes no Pix. Cada Pix enviado passa por uma análise de risco feita por um modelo de Machine Learning (repositório `jmpr-ml`). Quando o risco é alto, a **Pausa Preventiva** segura a transferência antes do envio: o dinheiro continua na conta e o cliente revisa com calma se confirma ou cancela. O cliente também pode ligar um modo de proteção por horário, e conta com um assistente virtual (IA) que tira dúvidas sobre Pix e golpes, sem nunca executar operações.
 
-Este repositório é o backend: cadastro de clientes, contas, depósitos, Pix com análise de risco, extrato de movimentações e o assistente.
+Este repositório é o backend: cadastro de clientes, login, contas, depósitos, Pix com análise de risco, extrato de movimentações e o assistente.
 
 #### Como rodar
 
@@ -58,18 +58,15 @@ Os testes não precisam da chave do Groq nem de internet.
 
 #### Análise de risco do Pix (Machine Learning)
 
-Por padrão, a API usa um **classificador simulado**: todo Pix recebe o risco definido em `PIX_RISCO_MOCK` (padrão `BAIXO`). Assim dá para rodar o backend sem a API de ML.
+Por padrão, a API usa o **modelo de verdade**, chamando a API de ML publicada no Render (`https://jumperguard-ml.onrender.com`). Se ela estiver dormindo, o primeiro Pix pode demorar enquanto ela acorda. Se ela estiver fora do ar, a criação do Pix responde 503: falha na análise nunca vira risco baixo (RN23).
 
-Para ver a Pausa Preventiva acontecer com o classificador simulado, suba a API com `PIX_RISCO_MOCK=ALTO`.
-
-Para usar o modelo de verdade, suba o `jmpr-ml` (porta 8000) e defina:
+As variáveis abaixo mudam esse comportamento:
 
 | Variável | Valor | Para que serve |
 |---|---|---|
-| `ML_CLASSIFICADOR` | `real` | troca o classificador simulado pela API de ML |
-| `ML_API_URL` | `http://localhost:8000` | endereço da API de ML, sem caminho no final (a API chama `/api/v1/analise-risco`) |
-
-Com `ML_CLASSIFICADOR=real`, se a API de ML estiver fora do ar, a criação do Pix responde 503.
+| `ML_CLASSIFICADOR` | `real` (padrão) ou `mock` | `mock` troca a API de ML por um **classificador simulado**, para rodar o backend sem internet |
+| `PIX_RISCO_MOCK` | `BAIXO` (padrão) ou `ALTO` | risco devolvido pelo classificador simulado; com `ALTO` dá para ver a Pausa Preventiva acontecer |
+| `ML_API_URL` | `http://localhost:8000` | endereço da API de ML, sem caminho no final (a API chama `/api/v1/analise-risco`); use para apontar para o `jmpr-ml` rodando na máquina |
 
 ### Estrutura
 
@@ -77,7 +74,7 @@ Pacotes por camada, dentro de `com.jumperguard`:
 
 | Pacote | O que tem |
 |---|---|
-| `controller` | rotas da API (`ClienteController`, `ContaController`, `DepositoController`, `PixController`, `MovimentacaoController`, `AssistenteController`) |
+| `controller` | rotas da API (`ClienteController`, `LoginController`, `ContaController`, `DepositoController`, `PixController`, `MovimentacaoController`, `AssistenteController`) |
 | `service` | regras de negócio, incluindo a classificação de risco do Pix |
 | `repository` | acesso ao banco com Spring Data JPA |
 | `model` | entidades JPA e enums |
@@ -87,6 +84,20 @@ Pacotes por camada, dentro de `com.jumperguard`:
 | `exception` | exceções e `GlobalExceptionHandler`, que padroniza as respostas de erro |
 | `config` | configurações de segurança e do cliente HTTP |
 | `generator` | geração do número da conta |
+
+### Login e sessão
+
+O login usa **sessão no servidor**: depois de entrar, a API devolve o cookie `JSESSIONID` (HttpOnly), que o navegador envia nas próximas chamadas. A senha é guardada com BCrypt.
+
+| Método | Rota | Descrição |
+|---|---|---|
+| POST | `/api/auth/login` | Corpo: `email` e `senha`. Responde com os dados do cliente e cria a sessão. E-mail ou senha errados respondem **401**; campos vazios, **400** |
+| GET | `/api/auth/me` | Cliente da sessão atual. Sem sessão ou com sessão expirada, responde **401** |
+| POST | `/api/auth/logout` | Encerra a sessão. Responde **204** |
+
+A sessão expira depois de 30 minutos sem uso (padrão do servidor) e fica na memória da aplicação: quando o serviço reinicia ou dorme no Render, todos precisam entrar de novo.
+
+**Limitação conhecida:** as demais rotas ainda não exigem sessão e recebem o cliente ou a conta por parâmetro (`clienteId`, `contaId`). O próximo passo é a API usar o cliente da sessão (ou de um token JWT) e recusar o acesso a dados de outro cliente.
 
 ### Extrato (movimentações)
 
@@ -121,23 +132,36 @@ Sem a chave, a aplicação sobe normalmente e o chat responde 502 com uma mensag
 
 | Método | Rota | Descrição |
 |---|---|---|
-| POST | `/api/assistente/chat` | Envia mensagem (`conversaId` opcional para continuar a conversa) |
-| GET | `/api/assistente/conversas` | Lista as conversas |
-| GET | `/api/assistente/conversas/{id}` | Mostra a conversa com as mensagens |
+| POST | `/api/assistente/chat` | Envia mensagem. Corpo: `clienteId` (obrigatório), `conversaId` (opcional, para continuar a conversa) e `mensagem` |
+| GET | `/api/assistente/conversas?clienteId=...` | Lista as conversas do cliente, da mais recente para a mais antiga |
+| GET | `/api/assistente/conversas/{id}?clienteId=...` | Mostra a conversa com as mensagens |
+
+Cada conversa pertence a um cliente. Uma conversa de outro cliente responde **404**, tanto na consulta quanto ao tentar continuá-la, sem revelar que ela existe. Cliente inexistente também responde 404, e a falta do `clienteId` responde 400. Conversas antigas, criadas antes do vínculo e sem cliente, não aparecem para ninguém. Mesmo com o login, o `clienteId` ainda vem por parâmetro (ver [Login e sessão](#login-e-sessão)).
 
 
 ### Deploy (Render + Neon)
 
 O backend roda no Render a partir do `Dockerfile`, com o perfil `prod`. O banco é PostgreSQL no Neon.
 
-**Endereços em produção:**
+**Ambientes:**
+
+| Ambiente | Branch | Backend |
+|---|---|---|
+| Produção | `main` | `jumperguard-backend` |
+| Homologação | `develop` | `jumperguard-backend-hml` |
+
+**Endereços:**
 
 | Serviço | URL |
 |---|---|
-| Swagger do backend | https://jumperguard-backend.onrender.com/swagger-ui/index.html |
-| Health do backend | https://jumperguard-backend.onrender.com/actuator/health |
+| Swagger do backend (produção) | https://jumperguard-backend.onrender.com/swagger-ui/index.html |
+| Health do backend (produção) | https://jumperguard-backend.onrender.com/actuator/health |
+| Swagger do backend (homologação) | https://jumperguard-backend-hml.onrender.com/swagger-ui/index.html |
+| Health do backend (homologação) | https://jumperguard-backend-hml.onrender.com/actuator/health |
 | Swagger da API de ML | https://jumperguard-ml.onrender.com/docs |
 | Front | https://jmpr-frontend.vercel.app |
+
+O endereço do backend sem caminho (por exemplo, só `https://jumperguard-backend.onrender.com`) mostra uma página de erro 404: é normal, a API só responde nas rotas `/api/...`, no Swagger e no health.
 
 **Variáveis de ambiente no Render** (Environment do serviço):
 
@@ -155,7 +179,9 @@ O backend roda no Render a partir do `Dockerfile`, com o perfil `prod`. O banco 
 3. Health Check Path: `/actuator/health`.
 4. Cadastrar as variáveis acima e fazer o deploy.
 
-No plano free o serviço "dorme" sem uso e leva de 30 a 60 segundos para acordar na primeira requisição.
+No plano free o serviço "dorme" sem uso e pode levar de 1 a 2 minutos para acordar na primeira requisição. Ao acordar, as sessões abertas antes se perdem.
+
+**Fuso horário:** as datas são gravadas no horário do servidor, que no Render é UTC (3 horas à frente de Brasília). Para gravar no horário de Brasília, cadastre `TZ=America/Sao_Paulo` nas variáveis do serviço.
 
 **Testar o perfil `prod` localmente:**
 

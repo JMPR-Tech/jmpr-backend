@@ -21,6 +21,11 @@ public class Conversa {
     @Column(nullable = false)
     private LocalDateTime dataAtualizacao;
 
+    // Dona da conversa. Fica nula só nas conversas antigas, criadas antes do vínculo.
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "cliente_id")
+    private Cliente cliente;
+
     @OneToMany(mappedBy = "conversa")
     @OrderBy("dataHora ASC")
     private List<Mensagem> mensagens = new ArrayList<>();
@@ -50,6 +55,18 @@ public class Conversa {
 
     public void setDataAtualizacao(LocalDateTime dataAtualizacao) {
         this.dataAtualizacao = dataAtualizacao;
+    }
+
+    public Cliente getCliente() {
+        return cliente;
+    }
+
+    public void setCliente(Cliente cliente) {
+        this.cliente = cliente;
+    }
+
+    public boolean pertenceAo(UUID clienteId) {
+        return cliente != null && cliente.getId().equals(clienteId);
     }
 
     public List<Mensagem> getMensagens() {

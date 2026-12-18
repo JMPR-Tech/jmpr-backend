@@ -8,5 +8,5 @@ import java.util.UUID;
 
 public interface ConversaRepository extends JpaRepository<Conversa, UUID> {
 
-    List<Conversa> findAllByOrderByDataAtualizacaoDesc();
+    List<Conversa> findByClienteIdOrderByDataAtualizacaoDesc(UUID clienteId);
 }
